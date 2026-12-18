@@ -82,6 +82,9 @@ Each condition is `{"arg": name, "op": op, "value": value}` and checks
 - an effect, including `"default"`, is not `allow`, `ask` or `deny`
 - a condition's `op` is unknown, or it has no `"arg"` or `"value"`
 - a `regex` value does not compile, or an `in` value is not a list
+- a condition's `"arg"` is not a string, or a `prefix`, `glob`, `regex` or
+  `path_under` value is not a string
+- a `path_under` value is not an absolute path
 
 **Block path tricks.** `prefix` is unsafe for paths: `"/workspace/../etc/passwd"`
 and `"/workspace-evil/key"` both start with `"/workspace"`. Add the operator
