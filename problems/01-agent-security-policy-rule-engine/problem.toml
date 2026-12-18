@@ -1,0 +1,7 @@
+id = "01"
+title = "Agent security policy rule engine"
+kind = "build"
+time_limit_minutes = 60
+stages = 3
+package = "policy_engine"
+summary = "Decide allow, ask or deny for an AI agent's tool calls: match rules, filter by arguments, then harden the policy."
