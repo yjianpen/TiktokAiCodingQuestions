@@ -10,7 +10,7 @@ from .models import PolicyError
 
 
 class Needs(Flag):
-    """What an operator needs from a condition's value. Unmet needs are reported in this order."""
+    """What an operator needs from a condition's value, checked in this order."""
 
     STRING = auto()
     LIST = auto()
@@ -18,7 +18,7 @@ class Needs(Flag):
     VALID_REGEX = auto()
 
 
-# Each operator's needs as a bitset. Adding an operator is one row here, not another if.
+# Each operator's needs as a bitset. Adding an operator is one row here.
 OPS = {
     "equals": Needs(0),
     "prefix": Needs.STRING,
@@ -27,45 +27,40 @@ OPS = {
     "in": Needs.LIST,
     "path_under": Needs.STRING | Needs.ABSOLUTE_PATH,
 }
-MESSAGES = {
-    Needs.STRING: "needs a string value",
-    Needs.LIST: "needs a list value",
-    Needs.ABSOLUTE_PATH: "needs an absolute path",
-    Needs.VALID_REGEX: "needs a valid regex",
+
+# Registry of shape checks on the whole condition, run in order: each may rely on the ones before.
+SHAPE_CHECKS = [
+    (lambda c: isinstance(c, dict), "must be a dict"),
+    (lambda c: {"arg", "op", "value"} <= c.keys(), "must have arg, op and value"),
+    (lambda c: isinstance(c["arg"], str), "arg must be a string"),
+    (lambda c: isinstance(c["op"], str) and c["op"] in OPS, "has an unknown op"),
+]
+
+# Registry of value checks, one per need. A check fails by returning False or raising re.error.
+VALUE_CHECKS = {
+    Needs.STRING: (lambda v: isinstance(v, str), "needs a string value"),
+    Needs.LIST: (lambda v: isinstance(v, list), "needs a list value"),
+    Needs.ABSOLUTE_PATH: (lambda v: v.startswith("/"), "needs an absolute path"),
+    Needs.VALID_REGEX: (lambda v: re.compile(v) is not None, "needs a valid regex"),
 }
 
 
 def validate_condition(condition: Any) -> None:
     """Raise PolicyError unless `condition` is a well-formed {"arg", "op", "value"} dict.
 
-    The shape is checked first: a dict with all three keys, a string "arg" and a known
-    "op". Then the value's properties are collected as a bitset (`has`), and whatever the
-    op needs but the value lacks (`OPS[op] & ~has`) is an error.
+    Walks SHAPE_CHECKS, then the VALUE_CHECKS for each need of the condition's op, in
+    Needs order (so STRING is confirmed before a check that calls string methods).
+    The first failing check names the problem.
     """
-    if not isinstance(condition, dict):
-        raise PolicyError(f"a condition must be a dict, not {condition!r}")
-    missing = sorted({"arg", "op", "value"} - condition.keys())
-    if missing:
-        raise PolicyError(f"condition {condition!r} is missing {missing}")
-    op, value = condition["op"], condition["value"]
-    if not isinstance(condition["arg"], str):
-        raise PolicyError(f"condition {condition!r}: arg must be a string")
-    if not isinstance(op, str) or op not in OPS:
-        raise PolicyError(f"condition {condition!r}: unknown op {op!r}")
-
-    needs, has, detail = OPS[op], Needs(0), ""
-    if isinstance(value, list):
-        has |= Needs.LIST
-    if isinstance(value, str):
-        has |= Needs.STRING
-        if value.startswith("/"):
-            has |= Needs.ABSOLUTE_PATH
-        if Needs.VALID_REGEX in needs:  # only compile values that are meant to be regexes
-            try:
-                re.compile(value)
-                has |= Needs.VALID_REGEX
-            except re.error as exc:
-                detail = f" ({exc})"
-    unmet = needs & ~has
-    if unmet:
-        raise PolicyError(f"condition {condition!r}: {op} {MESSAGES[next(iter(unmet))]}{detail}")
+    for check, problem in SHAPE_CHECKS:
+        if not check(condition):
+            raise PolicyError(f"condition {condition!r} {problem}")
+    op = condition["op"]
+    for need in OPS[op]:
+        check, problem = VALUE_CHECKS[need]
+        try:
+            passed = check(condition["value"])
+        except re.error:
+            passed = False
+        if not passed:
+            raise PolicyError(f"condition {condition!r}: {op} {problem}")

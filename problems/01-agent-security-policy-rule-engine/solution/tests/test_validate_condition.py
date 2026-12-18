@@ -15,16 +15,16 @@ CASES = [
     ({"arg": "method", "op": "in", "value": ["GET", "HEAD"]},       None),
     ({"arg": "path", "op": "path_under", "value": "/workspace"},    None),
     (["arg", "op", "value"],                                        "must be a dict"),
-    ({"op": "equals", "value": "ls"},                               "missing ['arg']"),
-    ({"arg": "cmd", "op": "equals"},                                "missing ['value']"),
-    ({"arg": "cmd", "value": "ls"},                                 "missing ['op']"),
+    ({"op": "equals", "value": "ls"},                               "must have arg, op and value"),
+    ({"arg": "cmd", "op": "equals"},                                "must have arg, op and value"),
+    ({"arg": "cmd", "value": "ls"},                                 "must have arg, op and value"),
     ({"arg": 1, "op": "equals", "value": "ls"},                     "arg must be a string"),
     ({"arg": "cmd", "op": "matches", "value": "ls"},                "unknown op"),
     ({"arg": "cmd", "op": ["regex"], "value": "ls"},                "unknown op"),  # unhashable op
     ({"arg": "cmd", "op": "prefix", "value": 5},                    "needs a string value"),
     ({"arg": "method", "op": "in", "value": "GET"},                 "needs a list value"),
     ({"arg": "path", "op": "path_under", "value": "workspace"},     "absolute path"),
-    ({"arg": "cmd", "op": "regex", "value": "rm ("},                "needs a valid regex (missing )"),
+    ({"arg": "cmd", "op": "regex", "value": "rm ("},                "regex needs a valid regex"),
     ({"arg": "path", "op": "path_under", "value": 5},               "path_under needs a string value"),  # first unmet need
     ({"arg": "cmd", "op": "regex", "value": ["rm"]},                "regex needs a string value"),
 ]
