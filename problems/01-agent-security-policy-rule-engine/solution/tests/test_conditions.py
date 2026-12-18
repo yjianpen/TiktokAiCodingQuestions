@@ -2,7 +2,7 @@
 
 import pytest
 from policy_engine import PolicyError
-from policy_engine.conditions import holds
+from policy_engine.conditions import OPERATORS, holds
 
 CASES = [
     # op,       value,             args,                          holds?
@@ -35,3 +35,9 @@ def test_holds(op, value, args, expected):
             holds(condition, args)
     else:
         assert holds(condition, args) is expected
+
+
+def test_every_operator_is_covered():
+    # The registry and the table above must list the same ops, so a new
+    # OPERATORS row cannot ship without cases ("matches" is the unknown op).
+    assert {case[0] for case in CASES} - {"matches"} == set(OPERATORS)
