@@ -24,7 +24,9 @@ CASES = [
     ({"arg": "cmd", "op": "prefix", "value": 5},                    "needs a string value"),
     ({"arg": "method", "op": "in", "value": "GET"},                 "needs a list value"),
     ({"arg": "path", "op": "path_under", "value": "workspace"},     "absolute path"),
-    ({"arg": "cmd", "op": "regex", "value": "rm ("},                "bad regex"),
+    ({"arg": "cmd", "op": "regex", "value": "rm ("},                "needs a valid regex (missing )"),
+    ({"arg": "path", "op": "path_under", "value": 5},               "path_under needs a string value"),  # first unmet need
+    ({"arg": "cmd", "op": "regex", "value": ["rm"]},                "regex needs a string value"),
 ]
 
 
