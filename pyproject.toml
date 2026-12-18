@@ -1,0 +1,4 @@
+[tool.pytest.ini_options]
+# importlib mode lets problems reuse test file names (test_stage1.py, ...) without __init__.py files.
+addopts = "--import-mode=importlib"
+testpaths = ["tests", "problems"]

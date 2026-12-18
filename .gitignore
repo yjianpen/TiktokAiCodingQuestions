@@ -1,0 +1,6 @@
+# Your attempts, made by `python practice.py start`
+workspace/
+
+__pycache__/
+.pytest_cache/
+.venv/
