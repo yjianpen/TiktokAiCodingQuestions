@@ -30,7 +30,7 @@ The candidate had to ask about these points, or decide and state them before hav
 
 ## Practice codebase
 
-This folder includes an existing codebase to practice on: `ordercheck`, about 900 lines of Go with planted bugs. It turns the reported problem into an existing service you have to read first. [TASKS.md](TASKS.md) has seven timed tasks: read and summarize, the real follow-up (deletion with graph reconnection), graph validation, a data race, a currency bug, a new rule, and tests. Solutions are not included.
+This folder includes an existing codebase to practice on: `ordercheck`, about 900 lines of Go with planted bugs. It turns the reported problem into an existing service you have to read first. [TASKS.md](TASKS.md) has seven timed tasks: read and summarize, the real follow-up (deletion with graph reconnection), graph validation, a data race, a currency bug, a new rule, and tests. Reference answers so far: Task 1, in [solution/NOTES.md](solution/NOTES.md). `python practice.py start 02` leaves that folder out of your workspace.
 
 ## Source
 
