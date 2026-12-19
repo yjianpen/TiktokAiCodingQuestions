@@ -20,3 +20,19 @@ How each PR's choices were made, and what they cost. Newest last.
   rupiah. Only JPY and VND are named as wrong; Task 5 decides IDR.
 - **The panic bug is reported though `TASKS.md` doesn't list it.** It answers question 2 (when
   ERROR happens) and was checked by running a panicking rule.
+
+## PR 36: Task 2, `DAG.RemoveNodeReconnect`
+
+- **Fixes go on the `solution-02` branch, not in a copy on `main`.** Each fix PR then shows only
+  its real change, and `main` keeps the buggy codebase your workspace starts from. The cost:
+  `main`'s tests never run the fixed code (each PR into `solution-02` runs them), and
+  `solution-02` has to merge `main` in when `main` changes. A 1,100-line copy on `main` was
+  rejected as too large to review.
+- **A new method instead of changing `RemoveNode`.** `RemoveNode` keeps its meaning and its test,
+  and the next PR decides where reconnection is used. The cost: two ways to remove a node.
+- **Every prerequisite to every dependent: O(P × D) edges.** Only the removed node's direct
+  neighbours change; no search is needed and no cycle can appear. An edge that a dependent
+  could already reach by another path is still added: removing those would need a
+  reachability search for no gain in ordering.
+- **No duplicate edges, no error for a missing node.** Edges are sets, so this holds already;
+  the table test pins it. Removing a missing node does nothing, as `RemoveNode` does.
