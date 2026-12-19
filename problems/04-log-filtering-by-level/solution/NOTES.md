@@ -204,7 +204,7 @@ Two counters, one at each end of the pipeline, keyed by source:
 - **Delivered:** `CountingAppender.auditBySource`, counted when the appender receives the event.
 
 For audit events, these two must be equal. Anything less means an audit record was lost
-somewhere in between, and the source says where to look. The summary will print both.
+somewhere in between, and the source says where to look. The summary prints both (below).
 
 ## Problem 4: a full queue drops no audit event
 
@@ -230,3 +230,26 @@ reorders them: there is no retry list or second queue.
   dropped (and counted) when the queue is full.
 - **Only in memory.** The queue lives in the process, so a crash still loses what is queued.
   Surviving a crash would need writing audit events to disk before returning, which costs far more.
+
+## Problem 4: audit counts in the summary
+
+The summary table has two more columns, and one more total:
+
+```
+source   produced  filtered  delivered  unaccounted  audit  audit lost
+auth        20000     13906       6094            0   2000           0
+dns         20000     17970       2030            0    209           0
+edr         20000     15956       4044            0    615           0
+waf         20000     11952       8048            0   3062           0
+...
+unaccounted total: 0
+audit lost total: 0
+```
+
+- `audit`: audit events the source produced (`EventGenerator.PRODUCED_AUDIT`).
+- `audit lost`: of those, how many never reached the counting appender. The policy says this is
+  always 0. It's printed anyway, so a broken guarantee shows up in every run, by source.
+
+**Problem 4, end to end:** no level, threshold or filter drops an audit event; a full queue makes
+its producer wait instead; shutdown delivers or counts what's queued; and the summary proves it
+per source.
