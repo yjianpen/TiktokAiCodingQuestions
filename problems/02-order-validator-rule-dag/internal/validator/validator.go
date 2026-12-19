@@ -52,7 +52,8 @@ func (v *Validator) Register(r rules.Rule) error {
 	return nil
 }
 
-// Unregister removes a rule.
+// Unregister removes a rule. Its prerequisites become prerequisites of the rules that
+// depended on it, so they still run only after those prerequisites pass.
 func (v *Validator) Unregister(id string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -60,7 +61,7 @@ func (v *Validator) Unregister(id string) error {
 		return fmt.Errorf("rule %s is not registered", id)
 	}
 	delete(v.rules, id)
-	v.dag.RemoveNode(id)
+	v.dag.RemoveNodeReconnect(id)
 	return nil
 }
 

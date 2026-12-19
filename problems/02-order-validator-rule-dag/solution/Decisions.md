@@ -36,3 +36,20 @@ How each PR's choices were made, and what they cost. Newest last.
   reachability search for no gain in ordering.
 - **No duplicate edges, no error for a missing node.** Edges are sets, so this holds already;
   the table test pins it. Removing a missing node does nothing, as `RemoveNode` does.
+
+## PR 37: Task 2, `Unregister` reconnects
+
+- **Every `Unregister` reconnects; there's no option to drop edges.** The requirement says
+  "when a rule is deleted", with no exceptions, and a flag would let a caller run a dependent
+  ahead of a prerequisite again. The cost: a caller that wants the old behaviour must
+  unregister the dependents too.
+- **The graph changes; each rule's own `Prereqs()` list doesn't.** `Validate` reads ordering
+  from the graph only, and rules are immutable values. The cost: after deleting `prohibited`,
+  `price.Prereqs()` still says `[prohibited]` while the graph says `[quantity]`;
+  `Validator.Prereqs()` is the one to trust.
+- **Re-registering a deleted rule doesn't restore its old dependents' edges.** `Register` adds
+  only the new rule's own prerequisites, as before. Rebuilding the rule set from config does
+  restore them.
+- **The test checks behaviour, not just edges.** An order with no items must still skip `price`
+  (it passed after a plain delete), and the deleted rule must leave both the rule list and the
+  graph.
