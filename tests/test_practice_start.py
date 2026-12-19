@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import practice  # noqa: E402  (practice.py is a script at the repo root, not a package)
 
 BUILD, CODEBASE = "01-demo", "02-shop"
-FILES = {  # every file of both fake problems; stale bytecode and build output must not be copied
+FILES = {  # every file of both fake problems; bytecode, build output and answers must not be copied
     f"{BUILD}/problem.toml": 'id = "01"\ntitle = "Demo"\nkind = "build"\ntime_limit_minutes = 30\nstages = 1\n',
     f"{BUILD}/starter/pkg/__init__.py": "STUB = True\n",
     f"{BUILD}/starter/pkg/__pycache__/x.pyc": "stale",
@@ -19,9 +19,10 @@ FILES = {  # every file of both fake problems; stale bytecode and build output m
     f"{CODEBASE}/TASKS.md": "# Tasks\n",
     f"{CODEBASE}/internal/cart.go": "package internal\n",
     f"{CODEBASE}/out/Main.class": "stale",
+    f"{CODEBASE}/solution/NOTES.md": "# Answers\n",
 }
 BUILD_COPY = ({"pkg/__init__.py": "STUB = True\n"}, ["pkg/__pycache__", "problem.toml"])
-CODEBASE_COPY = ({"TASKS.md": "# Tasks\n", "internal/cart.go": "package internal\n"}, ["out"])
+CODEBASE_COPY = ({"TASKS.md": "# Tasks\n", "internal/cart.go": "package internal\n"}, ["out", "solution"])
 
 CASES = [
     # args,         workspace there?, exit, stdout or stderr contains,                                  copied, not copied
@@ -57,7 +58,7 @@ def test_start_problem(args, exists, code, text, copied, absent, tmp_path, capsy
     assert text in (out if code == 0 else err)
     if code == 0:
         assert {name: (workspace / name).read_text() for name in copied} == copied
-        assert not [name for name in absent if (workspace / name).exists()], "nothing stale is copied"
+        assert not [name for name in absent if (workspace / name).exists()], "no stale files or answers are copied"
         assert before - 1 <= int((workspace / ".started").read_text()) <= time.time() + 1
     elif exists:
         assert [p.name for p in workspace.iterdir()] == ["mine.py"], "an existing workspace is untouched"

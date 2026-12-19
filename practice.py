@@ -71,7 +71,8 @@ def start_problem(args: list[str], root: Path = ROOT) -> int:
 
     The copy goes to workspace/<problem folder>/, which the problem's tests then use by
     default. A problem with no starter/ is an existing codebase with planted bugs: the
-    whole folder is copied, and you follow its TASKS.md. workspace/ is git-ignored, so your work stays out of commits. The start
+    whole folder is copied except its solution/ (the reference answers), and you follow
+    its TASKS.md. workspace/ is git-ignored, so your work stays out of commits. The start
     time (seconds since the epoch) goes in .started there, for `grade` to time you.
     It never overwrites a workspace that already exists.
     """
@@ -87,7 +88,7 @@ def start_problem(args: list[str], root: Path = ROOT) -> int:
         return 1
     starter = folder / "starter"
     source = starter if starter.is_dir() else folder
-    shutil.copytree(source, workspace, ignore=shutil.ignore_patterns("__pycache__", "out"))
+    shutil.copytree(source, workspace, ignore=shutil.ignore_patterns("__pycache__", "out", "solution"))
     (workspace / ".started").write_text(f"{time.time():.0f}\n")
     guide = folder / "PROMPT.md" if starter.is_dir() else workspace / "TASKS.md"
     run = meta.get("test_command", f"python practice.py test {meta['id']}")
