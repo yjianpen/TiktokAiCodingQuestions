@@ -192,8 +192,7 @@ able to drop one, and each now lets it through:
 - **The tag is the only test.** Anything that tags an event `security` gets this treatment,
   and an event that should be audited but isn't tagged gets none of it.
 
-Still to do for Problem 4: a full queue can still drop audit events, and the summary doesn't
-show audit counts yet.
+A full queue could still drop audit events here; see "a full queue drops no audit event" below.
 
 ## Problem 4: counting audit events
 
@@ -206,3 +205,28 @@ Two counters, one at each end of the pipeline, keyed by source:
 
 For audit events, these two must be equal. Anything less means an audit record was lost
 somewhere in between, and the source says where to look. The summary will print both.
+
+## Problem 4: a full queue drops no audit event
+
+`AsyncDispatcher.submit` used to drop any event that found the queue full. Now an audit event's
+producer waits for room instead, in 50 ms steps, for as long as the dispatcher runs. Other events
+are still dropped, so a flood of debug logging can't slow a request thread down.
+
+**Order per source.** Each source logs from one thread, and that thread waits until its audit
+event is queued before it logs the next one. The queue is first-in, first-out, and one worker
+delivers it, so each source's audit events arrive in the order it produced them. Nothing
+reorders them: there is no retry list or second queue.
+
+**What this trades away:**
+- **Latency for the producer.** A request thread that logs an audit event while the queue is
+  full now blocks until the worker makes room. If an appender is slow, that slowness reaches
+  the service's own requests. This is the main cost: before, logging never blocked.
+- **Fairness.** Waiting audit producers compete for each free slot with the other producers, so
+  under heavy load non-audit events can be dropped more often. (Not measured.)
+- **No guarantee during shutdown.** Once `close()` starts, a waiting audit producer stops
+  waiting and its event is counted as dropped. Holding shutdown open for it could hang `close()`.
+- **Not on the worker thread.** If an appender logs an audit event, the worker must not wait:
+  it is the only thread that empties the queue, so it would wait forever. Its audit events are
+  dropped (and counted) when the queue is full.
+- **Only in memory.** The queue lives in the process, so a crash still loses what is queued.
+  Surviving a crash would need writing audit events to disk before returning, which costs far more.

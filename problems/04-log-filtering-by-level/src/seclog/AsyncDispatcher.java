@@ -11,7 +11,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * thread delivers to appenders, so appenders see events one at a time.
  *
  * The queue is bounded: under overload we drop rather than block the
- * request threads that are logging.
+ * request threads that are logging, except for audit events (see submit).
  */
 final class AsyncDispatcher {
     private record Envelope(LogEvent event, List<Appender> targets) {}
@@ -30,16 +30,28 @@ final class AsyncDispatcher {
         this.worker.start();
     }
 
+    /**
+     * Queues an event. A full queue drops it, except an audit event (tagged security): its
+     * producer waits for room instead, for as long as the dispatcher runs. The worker itself
+     * never waits, since it is the only thread that makes room.
+     */
     boolean submit(LogEvent event, List<Appender> targets) {
-        if (!running) {
-            dropped.incrementAndGet();
-            return false;
+        Envelope env = new Envelope(event, targets);
+        boolean wait = event.hasTag(LogManager.AUDIT_TAG) && Thread.currentThread() != worker;
+        try {
+            if (running && queue.offer(env)) {
+                return true;
+            }
+            while (wait && running) {  // re-check running, so shutdown never strands a waiting producer
+                if (queue.offer(env, 50, TimeUnit.MILLISECONDS)) {
+                    return true;
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
-        if (!queue.offer(new Envelope(event, targets))) {
-            dropped.incrementAndGet();
-            return false;
-        }
-        return true;
+        dropped.incrementAndGet();
+        return false;
     }
 
     private void loop() {
