@@ -42,3 +42,24 @@ How each PR's decisions were made, and what they trade away.
   - Reordering alone, keeping `compareTo`, passes: it's correct behaviour, just less
     explicit.
 - **2 functions:** `isEnabled` and the test. The enum reorder isn't a function.
+
+## PR 60: Problem 1, a threshold per appender
+
+- **Thresholds live in `LogManager`, keyed by appender name, not inside each appender.** Every
+  appender gets one without changing the `Appender` interface or its 3 implementations, and
+  appender names are already unique in a process. A wrapper appender (a decorator with its own
+  threshold) was the other option. It would also work for any appender, but needs a class with
+  4 methods (`name`, `append`, `flush`, `close`) for the same effect.
+- **Checked in `dispatch`, on the producer thread.** Filtering before the queue keeps work off
+  the single dispatcher thread. The map is a `ConcurrentHashMap`, so changing a threshold
+  mid-run is safe: each event sees either the old or the new value.
+- **An event no appender wants is still queued and counted as delivered.** Skipping it would
+  make the pipeline's `created` and `delivered` counts disagree for a reason that isn't a
+  loss. It costs a queue slot, which only matters if every appender has a high threshold.
+- **The test** uses two appenders on `root`, `console` at WARN and `counter` with none. The
+  counter must see all 4 events, the console only WARN and ERROR, and after the threshold is
+  removed the console must see INFO again.
+  - It caught 4 wrong versions: thresholds ignored, a strict `>` comparison, an event dropped
+    for everyone when one appender doesn't want it, and `null` stored instead of removed.
+- **3 functions** (`setAppenderLevel`, `dispatch` and the test), as you allowed for this PR.
+- **`--console-level` in `Main` is the next PR,** to keep this one small.
