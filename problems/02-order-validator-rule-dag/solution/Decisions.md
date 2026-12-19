@@ -20,3 +20,19 @@ How each PR's choices were made, and what they cost. Newest last.
   rupiah. Only JPY and VND are named as wrong; Task 5 decides IDR.
 - **The panic bug is reported though `TASKS.md` doesn't list it.** It answers question 2 (when
   ERROR happens) and was checked by running a panicking rule.
+
+## PR 62: CI runs the Go tests on one CPU
+
+- **Why:** the `codebases` CI job failed at random with `fatal error: concurrent map writes` in
+  `Validator.Validate`. That's the data race planted in this problem: rules in the same level
+  write to one map from parallel goroutines. Locally, 13 of 100 test processes crashed, each
+  running the suite 50 times, so about 1 suite run in 400. PR 61 failed this way on one run and
+  passed on another, on the same commit.
+- **Fix:** the workflow's Go step sets `GOMAXPROCS=1`. Two goroutines then never run at the same
+  instant, so the runtime's map check can't fire: 0 of the same 100 processes crashed.
+- **Rejected:** fixing the race here would give away the Task 4 answer, and changing the tests
+  would change the question. Re-running CI only hides the failure.
+- **Trade-off:** CI no longer runs goroutines in parallel. CI only promises that the codebases
+  build and pass their own suites, and `solution-02`'s fixed code passes on one CPU too
+  (5 runs in 5). Data races are still found with `go test -race`, which this doesn't change.
+- **0 functions:** a 5-line workflow change. The same change went into `solution-04` with PR 61.
