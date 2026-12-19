@@ -172,6 +172,8 @@ def grade_problem(args: list[str], root: Path = ROOT) -> int:
     since `start` (from .started) against the problem's time limit. Only the counts are
     shown, not pytest's output: run `test` to see failures. The result is PASS, and the
     exit 0, only when both sets have tests and all of them pass, within the time limit.
+    A codebase problem (one with a test_command) has no hidden tests: its own command must
+    pass within the time limit, and you check each task in its TASKS.md yourself.
     """
     if len(args) != 1:
         print("usage: python practice.py grade <problem>", file=sys.stderr)
@@ -182,18 +184,29 @@ def grade_problem(args: list[str], root: Path = ROOT) -> int:
         print(f"no workspace for {meta['id']} yet: run python practice.py start {meta['id']}",
               file=sys.stderr)
         return 1
-    visible = run_pytest(sorted((folder / "tests").glob("test_*.py")), "workspace", root)
-    hidden = run_pytest(sorted((folder / "tests" / "hidden").glob("test_*.py")), "workspace", root)
+    if "test_command" in meta:  # an existing codebase: its own tests, and no hidden ones
+        try:
+            code = subprocess.run(shlex.split(meta["test_command"]), cwd=workspace, capture_output=True).returncode
+        except FileNotFoundError as error:  # the language toolchain isn't installed
+            print(f"cannot run {meta['test_command']!r}: {error}", file=sys.stderr)
+            return 1
+        tests_pass = code == 0
+        lines = [f"  own tests:     {meta['test_command']}: {'passed' if tests_pass else f'failed (exit {code})'}",
+                 "  hidden tests:  none: check each task in TASKS.md yourself"]
+    else:
+        visible = run_pytest(sorted((folder / "tests").glob("test_*.py")), "workspace", root)
+        hidden = run_pytest(sorted((folder / "tests" / "hidden").glob("test_*.py")), "workspace", root)
+        tests_pass = all(total and done == total for done, total, _ in (visible, hidden))
+        lines = [f"  visible tests: {visible[0]}/{visible[1]}", f"  hidden tests:  {hidden[0]}/{hidden[1]}"]
     started = (workspace / ".started").read_text().strip() if (workspace / ".started").exists() else ""
     minutes = int(time.time() - int(started)) // 60 if started.isdigit() else None
     limit = meta["time_limit_minutes"]
     on_time = minutes is not None and minutes <= limit
-    passed = all(total and done == total for done, total, _ in (visible, hidden)) and on_time
+    passed = tests_pass and on_time
     clock = "unknown (no start time in .started)" if minutes is None else f"{minutes} of {limit} minutes"
-    print(f"Grade for {meta['id']} ({meta['title']})\n"
-          f"  visible tests: {visible[0]}/{visible[1]}\n  hidden tests:  {hidden[0]}/{hidden[1]}\n"
-          f"  time:          {clock}{'' if on_time or minutes is None else ', over the limit'}\n"
-          f"Result: {'PASS' if passed else 'FAIL'}")
+    print("\n".join([f"Grade for {meta['id']} ({meta['title']})", *lines,
+                     f"  time:          {clock}{'' if on_time or minutes is None else ', over the limit'}",
+                     f"Result: {'PASS' if passed else 'FAIL'}"]))
     return 0 if passed else 1
 
 
