@@ -167,3 +167,30 @@ queued event ends up delivered or counted in `dropped_queue_full`, never silentl
   backlog, `close()` hangs too. The limit is checked between events, not during one. Guarding
   against that needs the appender itself to time out, or delivery on a thread that can be
   abandoned.
+
+## Problem 4: no filter drops an audit event
+
+Events tagged `security` (`LogManager.AUDIT_TAG`) are audit records. Three places used to be
+able to drop one, and each now lets it through:
+
+- **Logger level** (`Logger.log`): an audit event is built and dispatched even below the
+  logger's effective level. With `--levels root=ERROR`, 926 events were delivered before and
+  5,886 now: the difference is every security event below ERROR.
+- **Runtime filters** (`LogManager.dispatch`): a muted source and an "only this tag" filter
+  both let audit events through. Muting `dns` hides its noise but not its security events.
+- **Appender thresholds** (`LogManager.dispatch`): every appender gets the audit event,
+  whatever its threshold. So `--console-level warning` still prints waf's NOTICE security
+  events.
+
+**What this trades away:**
+- **Levels and filters no longer bound the volume.** An operator can't turn audit events
+  down, even during an incident that floods them. The only way to reduce them is at the source.
+- **Thresholds mean "at least this level, plus every audit record".** That surprises
+  someone who set the console to WARN and sees NOTICE lines. The alternative, marking only
+  some appenders as audit sinks, was rejected: the policy says thresholds must never drop an
+  audit event, and a per-appender exemption would be easy to forget on a new appender.
+- **The tag is the only test.** Anything that tags an event `security` gets this treatment,
+  and an event that should be audited but isn't tagged gets none of it.
+
+Still to do for Problem 4: a full queue can still drop audit events, and the summary doesn't
+show audit counts yet.

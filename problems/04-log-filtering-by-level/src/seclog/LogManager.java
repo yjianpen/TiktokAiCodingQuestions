@@ -14,6 +14,8 @@ import java.util.concurrent.atomic.LongAdder;
 public final class LogManager implements AutoCloseable {
     public static final String ROOT = "root";
     public static final int DEFAULT_QUEUE_CAPACITY = 65_536;
+    /** Events with this tag are audit records: no level, threshold or filter may drop them. */
+    public static final String AUDIT_TAG = "security";
 
     private final ConcurrentHashMap<String, Logger> loggers = new ConcurrentHashMap<>();
     private final Logger root;
@@ -103,14 +105,15 @@ public final class LogManager implements AutoCloseable {
 
     void dispatch(LogEvent event, List<Appender> targets) {
         Filters f = filters;  // read once, so this event sees one whole filter: the old or the new
-        if (f.mutedSources().contains(event.source()) || (f.onlyTag() != null && !event.hasTag(f.onlyTag()))) {
+        boolean audit = event.hasTag(AUDIT_TAG);
+        if (!audit && (f.mutedSources().contains(event.source()) || (f.onlyTag() != null && !event.hasTag(f.onlyTag())))) {
             recordFiltered(event.source());
             return;
         }
         List<Appender> wanted = new ArrayList<>(targets.size());
         for (Appender a : targets) {
             Level min = appenderLevels.get(a.name());
-            if (min == null || event.level().isAtLeast(min)) {
+            if (audit || min == null || event.level().isAtLeast(min)) {
                 wanted.add(a);
             }
         }
