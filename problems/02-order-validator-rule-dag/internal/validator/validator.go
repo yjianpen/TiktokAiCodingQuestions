@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -55,6 +56,48 @@ func (v *Validator) Register(r rules.Rule) error {
 	v.dag.AddNode(id)
 	for _, p := range r.Prereqs() {
 		v.dag.AddEdge(p, id)
+	}
+	return nil
+}
+
+// RegisterAll adds several rules at once, in any order: each prerequisite must be
+// registered already or be in the batch. It adds all of them or, on an error, none; errors
+// name the rules involved, and a cycle is shown as a path such as "a -> b -> a".
+func (v *Validator) RegisterAll(rs ...rules.Rule) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	batch := make(map[string]rules.Rule, len(rs))
+	for _, r := range rs {
+		if _, exists := v.rules[r.ID()]; exists {
+			return fmt.Errorf("rule %s already registered", r.ID())
+		}
+		if _, twice := batch[r.ID()]; twice {
+			return fmt.Errorf("rule %s appears twice in the batch", r.ID())
+		}
+		batch[r.ID()] = r
+	}
+	for _, r := range rs {
+		for _, p := range r.Prereqs() {
+			_, registered := v.rules[p]
+			if _, inBatch := batch[p]; !registered && !inBatch {
+				return fmt.Errorf("rule %s: prerequisite %q is not registered", r.ID(), p)
+			}
+		}
+	}
+	for _, r := range rs { // every new edge ends at a new rule, so removing those undoes it
+		v.dag.AddNode(r.ID())
+		for _, p := range r.Prereqs() {
+			v.dag.AddEdge(p, r.ID())
+		}
+	}
+	if cycle := v.dag.FindCycle(); cycle != nil {
+		for id := range batch {
+			v.dag.RemoveNode(id)
+		}
+		return fmt.Errorf("rules form a cycle: %s", strings.Join(cycle, " -> "))
+	}
+	for id, r := range batch {
+		v.rules[id] = r
 	}
 	return nil
 }
