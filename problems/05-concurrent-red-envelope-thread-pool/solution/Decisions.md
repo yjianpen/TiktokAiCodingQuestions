@@ -114,3 +114,29 @@
   splitter capped at the mean instead of twice the mean passed every other check. Real
   shares land above the mean 1,196 times over these seeds; the check asks for more than
   1,000, and the capped version gives 0. The seeds are fixed, so the count doesn't vary.
+
+## PR 53: Problem 4, a bounded pool that answers BUSY
+
+- **Queue length is per worker (`threads × 500`), not a fixed number.** The bound is a
+  waiting time: about 100 ms of backlog at about 0.2 ms a tap. More workers drain faster, so
+  they can hold more. NOTES has the arithmetic.
+- **`AbortPolicy`, with `submit` catching `RejectedExecutionException`.** A custom
+  `RejectedExecutionHandler` can't return a value to the caller, so the catch is the simplest
+  place to turn "full" into `BUSY`. NOTES says why not blocking, `CallerRunsPolicy` or
+  `DiscardPolicy`.
+- **A submit after `close()` also answers `BUSY`,** because a shut-down pool rejects the same
+  way. That's what a client should see from a server that's stopping.
+- **`Main` now retries `BUSY` taps after 1 ms**, like the app would. Without that, about
+  20,000 of 35,000 taps were answered BUSY and dropped, the simulated day (which moves with
+  handled taps) never reached expiry, nothing was refunded, and `unaccounted` read
+  CNY 15,000 or so. With it, every line reconciles again, and it reports how many taps were
+  retried. This makes `Main.run` the 4th function in this PR, which you approved.
+- **The existing tests needed no change.** Their bursts (up to 8,000 taps on 16 threads) fit
+  in the 16 × 500 queue, so none of them sees BUSY.
+- **The test makes the queue fill deterministically.** One worker is stuck for 300 ms in the
+  risk check, and the 600 taps behind it are on a missing envelope, which fails before the
+  risk check, so the queue drains at once afterwards. It checks that exactly 100 taps get
+  BUSY, that they're answered at once (all 600 submits in under 200 ms), and that the queue
+  holds exactly 500.
+- **Thread names and a graceful `close()` are left for PR 54,** as planned, to keep this one
+  small.

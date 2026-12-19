@@ -104,10 +104,17 @@ public final class Main {
         long paidFen = 0;
         int badShares = 0;
         int peakQueue = 0;
+        int busy = 0;
         try (GrabServer server = new GrabServer(service, threads)) {
             List<Future<GrabResult>> futures = new ArrayList<>(requests.size());
             for (Tap tap : requests) {
-                futures.add(server.submit(tap.envelopeId(), tap.userId()));
+                Future<GrabResult> f = server.submit(tap.envelopeId(), tap.userId());
+                while (f.isDone() && f.get().status() == GrabResult.Status.BUSY) {
+                    busy++;  // like the app: back off, then tap again
+                    Thread.sleep(1);
+                    f = server.submit(tap.envelopeId(), tap.userId());
+                }
+                futures.add(f);
                 peakQueue = Math.max(peakQueue, server.queueDepth());
             }
             for (int i = 0; i < futures.size(); i++) {
@@ -130,7 +137,8 @@ public final class Main {
         long oversold = okPerEnvelope.entrySet().stream().filter(e -> e.getValue() > sharesOf.get(e.getKey())).count();
         long doubleGrabs = okPerGrabber.values().stream().filter(n -> n > 1).count();
         long refundedFen = service.refundedFen();
-        System.out.printf("requests      %,d, peak queue depth %,d%n", requests.size(), peakQueue);
+        System.out.printf("requests      %,d, peak queue depth %,d, answered BUSY and retried %,d%n",
+                requests.size(), peakQueue, busy);
         System.out.println("results       " + byStatus);
         System.out.printf("shares        created %,d, paid %,d%n", createdShares, paidShares);
         System.out.printf("oversold      %d envelopes paid out more shares than they hold%n", oversold);

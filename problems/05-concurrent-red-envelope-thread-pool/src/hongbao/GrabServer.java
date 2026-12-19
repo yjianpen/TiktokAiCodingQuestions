@@ -1,25 +1,43 @@
 package hongbao;
 
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Accepts grab requests and runs them on a worker pool, like the HTTP handler in front of
- * {@link EnvelopeService}. The caller gets a {@link Future} for each tap.
+ * {@link EnvelopeService}. The caller gets a {@link Future} for each tap. When the queue is
+ * full, the tap is answered {@code BUSY} at once instead of waiting.
  */
 public final class GrabServer implements AutoCloseable {
+    /**
+     * Taps each worker may have waiting: at about 0.2 ms a tap, 500 is 100 ms of backlog,
+     * so no accepted tap waits much longer than that for a worker.
+     */
+    static final int QUEUE_PER_THREAD = 500;
+
     private final EnvelopeService service;
     private final ExecutorService pool;
 
     public GrabServer(EnvelopeService service, int threads) {
         this.service = service;
-        this.pool = Executors.newFixedThreadPool(threads);
+        this.pool = new ThreadPoolExecutor(
+                threads, threads,                      // a fixed size: idle workers are cheap, new ones are not
+                0, TimeUnit.MILLISECONDS,              // never time out, since the size is fixed
+                new ArrayBlockingQueue<>(threads * QUEUE_PER_THREAD),  // bounded, so memory is too
+                new ThreadPoolExecutor.AbortPolicy()); // full: throw, and submit answers BUSY
     }
 
     public Future<GrabResult> submit(String envelopeId, String userId) {
-        return pool.submit(() -> service.grab(envelopeId, userId));
+        try {
+            return pool.submit(() -> service.grab(envelopeId, userId));
+        } catch (RejectedExecutionException full) {
+            return CompletableFuture.completedFuture(GrabResult.of(GrabResult.Status.BUSY));
+        }
     }
 
     /** Requests waiting for a worker. */
