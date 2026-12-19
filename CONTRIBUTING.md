@@ -18,9 +18,10 @@
    `problem.toml`.
 
 A problem can instead be an **existing codebase with planted bugs**, like 02 and 04. It has no
-`starter/` or `solution/`; its `problem.toml` has `kind = "debug"`, no `package`, and a
+`starter/`; its `problem.toml` has `kind = "debug"`, no `package`, and a
 `test_command` (such as `go test ./...`) that passes at the start. It needs a `TASKS.md` of
-timed tasks. `practice.py start` copies the whole folder, and CI runs its tests (a `go.mod`
+timed tasks. Reference answers, if any, go in its `solution/` folder. `practice.py start` copies
+the whole folder except `solution/`, and CI runs its tests (a `go.mod`
 or `build.sh` is picked up automatically).
 
 Then check it: `python -m pytest -q` must pass, and `TARGET=starter python -m pytest -q
