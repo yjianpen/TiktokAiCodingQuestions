@@ -104,3 +104,23 @@ Other options weighed:
 - **A `LongAdder` per user:** faster for a few very hot wallets, but `total()` would no
   longer be a sum taken in one step. A ledger needs exact totals more than it needs that
   speed.
+
+## Problem 3: CNY 0.00 shares
+
+**Root cause:** `Splitter` drew each share as a random `double` up to twice the mean, then
+rounded to fen. Nothing kept 1 fen back for each person still to come. In a tiny envelope,
+such as 30 fen for 8 people, the early shares could take so much that the remainder fell
+below 1 fen per person. Once nothing was left, the next share was still forced up to the 1 fen
+minimum, which made the remainder negative, and the last person "takes the rest": 0 fen, or
+less. That's why it also happens with
+`--threads 1`: it's arithmetic, not a race.
+
+**Fix:** integer fen only. Each share is uniform in `[1, max]`, where `max` is the smaller of
+twice the mean (`remainingFen * 2 / remainingCount`) and what's left after keeping 1 fen for
+everyone still to come (`remainingFen - (remainingCount - 1)`). The last person takes the
+rest, which is now always at least 1 fen, so the shares add up to the total exactly.
+`max` is always at least 1, because an envelope holds at least 1 fen per share left.
+
+**Why no floating point:** a `double` can't hold most fen amounts exactly, and every share
+rounded is a chance to make or lose a fen. Money stays in whole fen from creation to the
+ledger, and is only formatted as yuan for printing.

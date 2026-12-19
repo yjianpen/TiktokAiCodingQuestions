@@ -30,6 +30,7 @@ public final class TestRunner {
         TESTS.put("grab through the server", TestRunner::grabThroughServer);
         TESTS.put("concurrent grabs never oversell", TestRunner::concurrentGrabsNeverOversell);
         TESTS.put("concurrent credits all land", TestRunner::concurrentCreditsAllLand);
+        TESTS.put("tiny and ordinary envelopes split exactly", TestRunner::tinyAndOrdinaryEnvelopesSplitExactly);
     }
 
     public static void main(String[] args) {
@@ -186,5 +187,28 @@ public final class TestRunner {
         }
         eq(paid, ledger.balance("alice"));
         eq(paid, ledger.total());
+    }
+
+    static void tinyAndOrdinaryEnvelopesSplitExactly() {
+        int aboveMean = 0;
+        for (int seed = 0; seed < 400; seed++) {
+            Splitter splitter = new Splitter(seed);
+            int count = 2 + seed % 19;  // 2 to 20 people
+            long total = seed % 2 == 0 ? count + seed % 4 : 100 + seed * 97L;  // a few fen, or ordinary
+            long remaining = total;
+            for (int left = count; left >= 1; left--) {
+                long share = splitter.nextShare(remaining, left);
+                String what = "seed " + seed + ", " + left + " of " + count + " left, share " + share + " of " + remaining;
+                check(share >= 1, what + ": below 1 fen");
+                check(left == 1 || share <= remaining * 2 / left, what + ": above twice the mean");
+                check(remaining - share >= left - 1, what + ": less than 1 fen left for each person to come");
+                if (left > 1 && share > remaining / left) {
+                    aboveMean++;
+                }
+                remaining -= share;
+            }
+            eq(0L, remaining);  // the shares add up to the total
+        }
+        check(aboveMean > 1000, "only " + aboveMean + " shares above the mean: not the double-the-mean rule");
     }
 }

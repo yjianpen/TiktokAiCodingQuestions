@@ -96,3 +96,21 @@
   - At 2,000 credits, the old ledger failed only 9 runs in 10, and `HashMap.merge` 8 in 10.
   - At 5,000, both fail 20 runs in 20, the fix passes 20 in 20, and the whole suite still
     runs in about 1 second.
+
+## PR 52: Problem 3, an integer-only splitter
+
+- **Integer fen, not `BigDecimal` or a rounded `double`.** Every amount is already a `long`
+  of fen, so integer math is exact and needs no rounding step. `BigDecimal` would also be
+  exact, but adds a type and conversions for no gain here.
+- **Kept the "double the mean" rule,** as the task asks: early and late grabbers have the
+  same expected share. A plain uniform split of what's left would favour early grabbers.
+- **Reserve 1 fen per person still to come.** That one cap is what guarantees every share,
+  the last one included, is at least 1 fen. In ordinary envelopes it never binds, so the
+  distribution only changes for tiny ones.
+- **`Random.nextLong(bound)` needs Java 17,** which this problem already requires.
+- **The test runs 400 seeds,** half of them tiny envelopes (a few fen more than the number
+  of people) and half ordinary ones, and checks every share against all three rules.
+- **The "above the mean" check was added because a wrong version slipped through.** A
+  splitter capped at the mean instead of twice the mean passed every other check. Real
+  shares land above the mean 1,196 times over these seeds; the check asks for more than
+  1,000, and the capped version gives 0. The seeds are fixed, so the count doesn't vary.

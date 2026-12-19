@@ -6,7 +6,7 @@ import java.util.Random;
  * Decides how much each grab gets, using the "double the mean" rule that red-envelope
  * products use: each share is random between CNY 0.01 and twice the mean of what is left,
  * so early and late grabbers have the same expected share. The last share takes the rest,
- * so the shares always add up to the envelope's total.
+ * so the shares always add up to the envelope's total. Integer fen only: no floating point.
  */
 public final class Splitter {
     private final Random random;
@@ -20,9 +20,9 @@ public final class Splitter {
         if (remainingCount <= 1) {
             return remainingFen;
         }
-        double meanYuan = remainingFen / 100.0 / remainingCount;
-        double yuan = random.nextDouble() * meanYuan * 2;
-        yuan = Math.max(0.01, yuan);
-        return Math.round(yuan * 100);
+        // At most twice the mean, and never so much that someone still to come gets less than 1 fen.
+        // An envelope always holds at least 1 fen per share left, so max is at least 1.
+        long max = Math.min(remainingFen * 2 / remainingCount, remainingFen - (remainingCount - 1));
+        return 1 + random.nextLong(max);  // uniform in [1, max]
     }
 }
