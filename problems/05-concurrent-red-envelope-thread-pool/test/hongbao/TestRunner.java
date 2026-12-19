@@ -31,6 +31,7 @@ public final class TestRunner {
         TESTS.put("concurrent grabs never oversell", TestRunner::concurrentGrabsNeverOversell);
         TESTS.put("concurrent credits all land", TestRunner::concurrentCreditsAllLand);
         TESTS.put("tiny and ordinary envelopes split exactly", TestRunner::tinyAndOrdinaryEnvelopesSplitExactly);
+        TESTS.put("a full server answers BUSY at once", TestRunner::fullServerAnswersBusyAtOnce);
     }
 
     public static void main(String[] args) {
@@ -210,5 +211,28 @@ public final class TestRunner {
             eq(0L, remaining);  // the shares add up to the total
         }
         check(aboveMean > 1000, "only " + aboveMean + " shares above the mean: not the double-the-mean rule");
+    }
+
+    static void fullServerAnswersBusyAtOnce() throws Exception {
+        // 1 worker, stuck for 300 ms in the risk check, so its queue of 500 fills up.
+        EnvelopeService svc = new EnvelopeService(new Ledger(), new Splitter(7), new RiskCheck(300_000_000));
+        String id = svc.create("boss", 500, 1, LATER);
+        int busy = 0;
+        try (GrabServer server = new GrabServer(svc, 1)) {
+            Future<GrabResult> first = server.submit(id, "alice");
+            long start = System.nanoTime();
+            for (int i = 0; i < 600; i++) {
+                // A missing envelope fails before the risk check, so the queued taps finish fast later.
+                Future<GrabResult> tap = server.submit("missing", "user-" + i);
+                if (tap.isDone() && tap.get().status() == GrabResult.Status.BUSY) {
+                    busy++;
+                }
+            }
+            long tookMs = (System.nanoTime() - start) / 1_000_000;
+            check(tookMs < 200, "600 submits took " + tookMs + " ms: the caller was made to wait");
+            eq(GrabServer.QUEUE_PER_THREAD, server.queueDepth());  // full, and no fuller
+            eq(GrabResult.ok(500), first.get());
+        }
+        eq(600 - GrabServer.QUEUE_PER_THREAD, busy);
     }
 }

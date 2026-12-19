@@ -124,3 +124,35 @@ rest, which is now always at least 1 fen, so the shares add up to the total exac
 **Why no floating point:** a `double` can't hold most fen amounts exactly, and every share
 rounded is a chance to make or lose a fen. Money stays in whole fen from creation to the
 ledger, and is only formatted as yuan for printing.
+
+## Problem 4: the thread pool (size, queue, when full)
+
+**Root cause:** `Executors.newFixedThreadPool` puts work on an unbounded
+`LinkedBlockingQueue`. During the rush, taps arrived far faster than 16 workers could
+finish them, so the queue grew to about 33,000 waiting taps. Each one held its request in
+memory (the out-of-memory), and the last ones waited seconds for a worker (the spinner),
+long after the user had given up.
+
+**Fix:** `GrabServer` builds its own `ThreadPoolExecutor`. Every argument:
+
+| Argument | Value | Why |
+|---|---|---|
+| Core and max size | `threads` (16 in `Main`) | A fixed size. Each tap mostly waits on the remote risk check, not the CPU, so more threads than cores is fine. By Little's law, 16 workers at about 0.2 ms a tap handle about 80 taps per ms. Growing past the core size only happens when the queue is full, which is exactly when more threads would pile more load onto the risk service. |
+| Keep-alive | 0 | Never used: with core = max, no worker is ever idle-timed out. |
+| Queue | `ArrayBlockingQueue`, `threads × 500` (8,000) | Bounded, so memory is bounded. 500 taps per worker at about 0.2 ms each is about 100 ms of waiting, the most a tap should sit in line before it's better to say BUSY. An array queue allocates once and has no per-item node. |
+| When full | `AbortPolicy`, and `submit` answers `BUSY` | See below. |
+
+**Why answer BUSY rather than block or run it on the caller:**
+- **Blocking the caller** (waiting for room in the queue) moves the queue into the HTTP
+  layer: its threads and connections pile up instead, and the user still sees a spinner.
+- **`CallerRunsPolicy`** runs the tap on the request thread, so that thread makes the slow
+  risk call itself. Under load, every request thread ends up doing it, and the server stops
+  accepting anything, including cheap requests.
+- **`BUSY` at once** costs one allocation. The app shows "too many people, try again" and
+  backs off, which spreads the rush out. A grab that fails fast is better than one that
+  succeeds after the user has given up. `Main` now does the same: on `BUSY` it waits 1 ms
+  and taps again.
+- **`DiscardPolicy`** is the one to avoid most: `submit` returns a future that never
+  completes, so the caller hangs forever.
+
+Thread names and shutdown are the next PR.
