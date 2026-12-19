@@ -54,6 +54,11 @@ jobs:
           distribution: temurin
           java-version: "17"  # the oldest the Java codebases support
       - name: Go codebases vet and pass their tests
+        # One CPU, so the planted data races can't crash the suite with "concurrent map
+        # writes" (problem 02's Validate crashed about 1 run in 400 on several CPUs).
+        # Goroutines still interleave; they just never run at the same instant.
+        env:
+          GOMAXPROCS: "1"
         run: |
           for module in problems/*/go.mod; do
             (cd "$(dirname "$module")" && go vet ./... && go test ./...)
