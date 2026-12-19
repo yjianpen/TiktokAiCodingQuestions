@@ -143,3 +143,15 @@ How each PR's choices were made, and what they cost. Newest last.
   unchanged.
 - **3 functions** (`Validate`, its goroutine closure and the test), one over the limit, with the
   user's permission.
+
+## PR 43: Task 4, CI runs `go test -race` on `solution-02`
+
+- **Only on `solution-02`.** `main` keeps the buggy codebase, where `-race` fails on purpose, so
+  its workflow stays as it is. The cost: the two branches' workflows differ, and merging
+  `main` into `solution-02` may conflict on this line; keep `-race` when it does.
+- **`-race` for every Go codebase, not just problem 02.** It is the only Go codebase, and a new
+  one should be race-free by the time its fixes reach this branch. The cost: tests run several
+  times slower under the race detector (about a second each here).
+- **Plain `go test` is no longer run separately.** `-race` runs the same tests, with checks on
+  top. The race detector can only report races that actually happen during a run; the
+  20-rule test from PR 42 makes sure one would.
