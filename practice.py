@@ -116,6 +116,35 @@ def run_pytest(paths: list[Path], target: str | None, root: Path = ROOT) -> tupl
     return passed, passed + counts.get("failed", 0) + counts.get("error", 0), output
 
 
+def test_problem(args: list[str], root: Path = ROOT) -> int:
+    """`practice.py test <problem> [--stage N]`: run the visible tests on your workspace.
+
+    With --stage N only tests/test_stageN*.py run; without it, every tests/test_*.py does.
+    tests/hidden/ never runs here: those are for `grade`. It prints pytest's output, then
+    a passed/total line, and exits 0 only when every test that ran passed.
+    """
+    stage = args[2] if len(args) == 3 and args[1] == "--stage" else None
+    if len(args) not in (1, 3) or (len(args) == 3 and not (stage or "").isdigit()):
+        print("usage: python practice.py test <problem> [--stage N]", file=sys.stderr)
+        return 2
+    folder, meta = find_problem(args[0], root / "problems")
+    if stage and not 1 <= int(stage) <= meta["stages"]:
+        print(f"{meta['id']} has stages 1 to {meta['stages']}, not {stage}", file=sys.stderr)
+        return 2
+    if not (root / "workspace" / folder.name).is_dir():
+        print(f"no workspace for {meta['id']} yet: run python practice.py start {meta['id']}",
+              file=sys.stderr)
+        return 1
+    paths = sorted((folder / "tests").glob(f"test_stage{stage}*.py" if stage else "test_*.py"))
+    passed, total, output = run_pytest(paths, "workspace", root)
+    print(output, end="")
+    print(f"{meta['id']} {'stage ' + stage if stage else 'all stages'}: {passed}/{total} passed")
+    return 0 if total and passed == total else 1
+
+
+COMMANDS["test"] = (test_problem, "run a problem's visible tests on your workspace")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command named by argv[0] (default: the command line) and return its exit code.
 
