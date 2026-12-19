@@ -1,0 +1,136 @@
+package seclog;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Minimal test harness (no JUnit, so it runs offline):
+ *   ./build.sh test
+ * Add a test by writing a static void method and listing it in TESTS.
+ */
+public final class TestRunner {
+    interface Test { void run() throws Exception; }
+
+    private static final Clock FIXED = Clock.fixed(Instant.parse("2026-12-01T10:00:00Z"), ZoneOffset.UTC);
+
+    private static final Map<String, Test> TESTS = new java.util.LinkedHashMap<>();
+    static {
+        TESTS.put("formatter renders all fields", TestRunner::formatterRendersAllFields);
+        TESTS.put("level parse accepts WARNING", TestRunner::levelParseAcceptsWarning);
+        TESTS.put("child inherits parent level", TestRunner::childInheritsParentLevel);
+        TESTS.put("events below threshold are filtered", TestRunner::eventsBelowThresholdAreFiltered);
+        TESTS.put("events reach ancestor appenders", TestRunner::eventsReachAncestorAppenders);
+        TESTS.put("non-additive logger stops propagation", TestRunner::nonAdditiveStopsPropagation);
+    }
+
+    public static void main(String[] args) {
+        int failed = 0;
+        for (Map.Entry<String, Test> t : TESTS.entrySet()) {
+            try {
+                t.getValue().run();
+                System.out.println("PASS  " + t.getKey());
+            } catch (Throwable e) {
+                failed++;
+                System.out.println("FAIL  " + t.getKey() + ": " + e);
+            }
+        }
+        System.out.println((TESTS.size() - failed) + "/" + TESTS.size() + " passed");
+        System.exit(failed == 0 ? 0 : 1);
+    }
+
+    // ---- helpers -------------------------------------------------------
+
+    static void check(boolean cond, String msg) {
+        if (!cond) throw new AssertionError(msg);
+    }
+
+    static void eq(Object want, Object got) {
+        if (!java.util.Objects.equals(want, got)) throw new AssertionError("want <" + want + "> got <" + got + ">");
+    }
+
+    /** Waits until the async dispatcher has delivered {@code n} events to {@code mem}. */
+    static void awaitSize(MemoryAppender mem, int n) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 2000;
+        while (mem.size() < n && System.currentTimeMillis() < deadline) {
+            Thread.sleep(5);
+        }
+        eq(n, mem.size());
+    }
+
+    // ---- tests -----------------------------------------------------------
+
+    static void formatterRendersAllFields() {
+        LogEvent e = LogEvent.builder().seq(7).timestamp(FIXED.instant()).level(Level.WARN)
+                .logger("auth.login").source("auth").thread("t1").message("login failed")
+                .tag("security").field("user", "alice").build();
+        String s = new PatternFormatter("%n %d %l %s [%t] %c: %m %g %f").format(e);
+        eq("7 2026-12-01T10:00:00Z WARN   auth [t1] auth.login: login failed [security] user=alice", s);
+    }
+
+    static void levelParseAcceptsWarning() {
+        eq(Level.WARN, Level.parse("warning"));
+        eq(Level.ERROR, Level.parse(" Error "));
+    }
+
+    static void childInheritsParentLevel() {
+        try (LogManager m = new LogManager(1024, FIXED)) {
+            m.configure("root=INFO,auth=DEBUG");
+            eq(Level.DEBUG, m.getLogger("auth.login.mfa").effectiveLevel());
+            eq(Level.INFO, m.getLogger("waf.rules").effectiveLevel());
+        }
+    }
+
+    static void eventsBelowThresholdAreFiltered() throws Exception {
+        try (LogManager m = new LogManager(1024, FIXED)) {
+            m.configure("root=WARN");
+            MemoryAppender mem = new MemoryAppender("mem");
+            m.root().addAppender(mem);
+            Logger l = m.getLogger("edr.process");
+            l.info("edr", "process started");
+            l.warn("edr", "suspicious parent");
+            l.error("edr", "unsigned binary");
+            awaitSize(mem, 2);
+            eq(1L, m.filteredBySource().get("edr"));
+        }
+    }
+
+    static void eventsReachAncestorAppenders() throws Exception {
+        try (LogManager m = new LogManager(1024, FIXED)) {
+            MemoryAppender rootMem = new MemoryAppender("root");
+            MemoryAppender wafMem = new MemoryAppender("waf");
+            m.root().addAppender(rootMem);
+            m.getLogger("waf").addAppender(wafMem);
+            m.getLogger("waf.rules").log(Level.WARN, "waf", "blocked", Set.of("security"), Map.of("rule", "R901"));
+            awaitSize(rootMem, 1);
+            awaitSize(wafMem, 1);
+            check(rootMem.snapshot().get(0).hasTag("security"), "tag lost");
+            eq("R901", rootMem.snapshot().get(0).fields().get("rule"));
+        }
+    }
+
+    static void nonAdditiveStopsPropagation() throws Exception {
+        try (LogManager m = new LogManager(1024, FIXED)) {
+            MemoryAppender rootMem = new MemoryAppender("root");
+            MemoryAppender dnsMem = new MemoryAppender("dns");
+            m.root().addAppender(rootMem);
+            Logger dns = m.getLogger("dns");
+            dns.addAppender(dnsMem);
+            dns.setAdditive(false);
+            m.getLogger("dns.resolver").info("dns", "cache miss");
+            awaitSize(dnsMem, 1);
+            Thread.sleep(50);
+            eq(0, rootMem.size());
+        }
+    }
+
+    // keep imports used
+    @SuppressWarnings("unused")
+    private static final List<Object> UNUSED = new ArrayList<>(List.of(new PrintStream(new ByteArrayOutputStream())));
+}

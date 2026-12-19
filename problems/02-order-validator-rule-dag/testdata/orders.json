@@ -1,0 +1,49 @@
+[
+  {
+    "id": "US-1001", "customer_id": "c-77", "account_age_days": 412, "currency": "USD",
+    "ship_to": {"name": "Ana Ruiz", "line1": "500 Market St", "city": "San Jose", "region": "CA", "postal_code": "95113", "country": "US"},
+    "items": [
+      {"sku": "SKU-PHONECASE-12", "title": "Silicone phone case", "category": "accessories", "quantity": 2, "unit_price": 1299, "seller_id": "s-1"},
+      {"sku": "SKU-CABLE-3", "title": "USB-C cable 2m", "category": "electronics", "quantity": 1, "unit_price": 899, "seller_id": "s-1"}
+    ],
+    "created_at": "2026-12-01T10:00:00Z"
+  },
+  {
+    "id": "US-1002", "customer_id": "c-12", "account_age_days": 3, "currency": "USD",
+    "ship_to": {"name": "Sam Lee", "line1": "1 Main St", "city": "Austin", "region": "TX", "postal_code": "73301", "country": "US"},
+    "items": [
+      {"sku": "SKU-SPARKLER-5", "title": "Sparkler pack", "category": "fireworks", "quantity": 4, "unit_price": 599, "seller_id": "s-9"}
+    ],
+    "created_at": "2026-12-01T10:02:00Z"
+  },
+  {
+    "id": "JP-2001", "customer_id": "c-301", "account_age_days": 88, "currency": "JPY",
+    "ship_to": {"name": "Sato Yui", "line1": "1-2-3 Shibuya", "city": "Tokyo", "postal_code": "150-0002", "country": "JP"},
+    "items": [
+      {"sku": "SKU-HEADPHONE-8", "title": "Wireless headphones", "category": "electronics", "quantity": 1, "unit_price": 9800, "seller_id": "s-40"}
+    ],
+    "created_at": "2026-12-01T11:00:00Z"
+  },
+  {
+    "id": "VN-3001", "customer_id": "c-555", "account_age_days": 200, "currency": "VND",
+    "ship_to": {"name": "Nguyen An", "line1": "12 Le Loi", "city": "Ho Chi Minh City", "postal_code": "700000", "country": "VN"},
+    "items": [
+      {"sku": "SKU-POWERBANK-20", "title": "20000mAh power bank", "category": "lithium_battery", "quantity": 1, "unit_price": 65000000, "seller_id": "s-71"}
+    ],
+    "created_at": "2026-12-01T12:00:00Z"
+  },
+  {
+    "id": "GB-4001", "customer_id": "c-808", "account_age_days": 1500, "currency": "GBP",
+    "ship_to": {"name": "Tom Hale", "line1": "PO Box 221", "city": "London", "postal_code": "NW1 6XE", "country": "GB"},
+    "items": [
+      {"sku": "SKU-EBIKE-BATT-1", "title": "E-bike battery 36V", "category": "lithium_battery", "quantity": 1, "unit_price": 18900, "seller_id": "s-12"}
+    ],
+    "created_at": "2026-12-01T13:00:00Z"
+  },
+  {
+    "id": "US-1003", "customer_id": "c-9", "account_age_days": 40, "currency": "USD",
+    "ship_to": {"name": "Kim Park", "line1": "9 Elm St", "city": "Seattle", "region": "WA", "postal_code": "98101", "country": "US"},
+    "items": [],
+    "created_at": "2026-12-01T14:00:00Z"
+  }
+]
