@@ -104,6 +104,10 @@ whose threshold an event doesn't reach before it queues the event.
 That's why an appender threshold doesn't make an event "filtered" in the summary: the event
 was still delivered, to the appenders that wanted it.
 
+**From the command line:** `--console-level LEVEL` sets the console's threshold, and implies
+`--console`. For example, `./build.sh run --events 20000 --console-level WARN` prints only WARN
+and above, while the summary still counts every event that passed the loggers.
+
 **Where the check runs:** on the producer thread, in `LogManager.dispatch()`. Events are
 dropped there for appenders that don't want them, before they reach the queue, and the
 single dispatcher thread does less work.

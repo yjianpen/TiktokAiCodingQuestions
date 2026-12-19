@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
  * and prints a reconciliation summary.
  *
  * <pre>
- *   java -cp out seclog.Main [--events N] [--levels SPEC] [--console] [--sources auth,waf,edr,dns]
+ *   java -cp out seclog.Main [--events N] [--levels SPEC] [--console] [--console-level LEVEL] [--sources auth,waf,edr,dns]
  * </pre>
  */
 public final class Main {
@@ -20,12 +20,17 @@ public final class Main {
         int events = 5000;
         String levels = "root=INFO";
         boolean console = false;
+        Level consoleLevel = null;  // none: the console gets whatever passes the loggers
         String sources = "auth,waf,edr,dns";
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--events" -> events = Integer.parseInt(args[++i]);
                 case "--levels" -> levels = args[++i];
                 case "--console" -> console = true;
+                case "--console-level" -> {  // implies --console
+                    console = true;
+                    consoleLevel = Level.parse(args[++i]);
+                }
                 case "--sources" -> sources = args[++i];
                 default -> {
                     System.err.println("unknown argument: " + args[i]);
@@ -40,6 +45,7 @@ public final class Main {
         manager.root().addAppender(counter);
         if (console) {
             manager.root().addAppender(new ConsoleAppender("console"));
+            manager.setAppenderLevel("console", consoleLevel);
         }
 
         List<String> names = List.of(sources.split(","));
