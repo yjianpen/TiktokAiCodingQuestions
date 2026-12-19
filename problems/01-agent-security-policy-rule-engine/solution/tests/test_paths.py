@@ -4,7 +4,7 @@ import pytest
 from policy_engine.paths import is_under
 
 CASES = [
-    # path,                               root,          under?
+    # path,                               root,          under? (None = unknown)
     ("/workspace/app.py",                 "/workspace",  True),
     ("/workspace",                        "/workspace",  True),   # the root itself
     ("/workspace/./src//main.py",         "/workspace",  True),
@@ -17,9 +17,10 @@ CASES = [
     ("/WORKSPACE/app.py",                 "/workspace",  False),  # case-sensitive
     ("//etc/shadow",                      "/etc",        True),   # leading // is still /etc
     ("/anything/at/all",                  "/",           True),
-    ("workspace/app.py",                  "/workspace",  False),  # relative
-    ("",                                  "/workspace",  False),
-    (None,                                "/workspace",  False),  # not a string
+    ("workspace/app.py",                  "/workspace",  None),   # relative: unknown
+    ("../etc/passwd",                     "/etc",        None),   # relative: unknown
+    ("",                                  "/workspace",  None),
+    (None,                                "/workspace",  None),   # not a string: unknown
 ]
 
 

@@ -94,7 +94,10 @@ and `"/workspace-evil/key"` both start with `"/workspace"`. Add the operator
 - Normalise the argument first, resolving `.`, `..` and repeated slashes, but
   without touching the file system.
 - It holds when the normalised path equals `value` or is inside it.
-- A relative path, or one that is not a string, does not hold.
+- **Fail closed.** A relative path, or one that is not a string, can't be
+  resolved, so the result is *unknown*. An unknown condition counts as holding
+  for a `deny` or `ask` rule, and as not holding for an `allow` rule: a path
+  you can't check never gets a call allowed, but can get it blocked.
 
 ## Stretch goals (if you have time)
 
