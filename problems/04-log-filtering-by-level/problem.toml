@@ -1,0 +1,7 @@
+id = "04"
+title = "Log filtering by level"
+kind = "debug"
+time_limit_minutes = 45
+stages = 4  # the problems in TASKS.md, after the orientation step
+test_command = "./build.sh test"
+summary = "Read an existing multithreaded Java logging pipeline, then filter by level and fix the planted level-ordering and shutdown bugs."

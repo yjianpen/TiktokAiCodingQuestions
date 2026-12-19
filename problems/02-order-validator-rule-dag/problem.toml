@@ -1,0 +1,7 @@
+id = "02"
+title = "Order validator with dependent rules (DAG)"
+kind = "debug"
+time_limit_minutes = 60
+stages = 7  # the tasks in TASKS.md
+test_command = "go test ./..."
+summary = "Read an existing Go order validator, then delete rules with graph reconnection, validate the rule DAG and fix planted bugs."

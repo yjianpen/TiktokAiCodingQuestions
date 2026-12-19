@@ -20,7 +20,9 @@ CASES = [
                                 "02  LRU cache    debug   45 min  2 stages\n",                 ""),
     ("fake",   ["all"],   2,    "",                                                            "practice.py list takes no arguments"),
     ("empty",  [],        1,    "",                                                            "no problems found in "),
-    ("repo",   [],        0,    "01  Agent security policy rule engine  build   60 min  3 stages\n", ""),
+    ("repo",   [],        0,    "01  Agent security policy rule engine           build   60 min  3 stages\n"
+                                "02  Order validator with dependent rules (DAG)  debug   60 min  7 stages\n"
+                                "04  Log filtering by level                      debug   45 min  4 stages\n", ""),
 ]
 
 
