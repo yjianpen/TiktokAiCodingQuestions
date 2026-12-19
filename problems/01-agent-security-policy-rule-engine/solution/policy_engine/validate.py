@@ -1,4 +1,4 @@
-"""Stage 3: reject a malformed policy before the engine ever uses it."""
+"""Stage 3: reject a malformed policy, or one of its conditions, before the engine uses it."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import re
 from enum import Flag, auto
 from typing import Any
 
-from .models import PolicyError
+from .models import EFFECTS, PolicyError
 
 
 class Needs(Flag):
@@ -64,3 +64,36 @@ def validate_condition(condition: Any) -> None:
             passed = False
         if not passed:
             raise PolicyError(f"condition {condition!r}: {op} {problem}")
+
+
+def validate_policy(policy: Any) -> None:
+    """Raise PolicyError for the first problem in `policy`; return None if it is valid.
+
+    Each rule is checked against a table of (passed, problem) rows, in order. The rows
+    are worked out up front from `fields`, which is {} for a rule that is not a dict,
+    so no row can crash on a malformed rule. `ids` is a list, not a set, so an
+    unhashable id is reported instead of raising TypeError. Then each condition in
+    the rule's "when" goes through validate_condition.
+    """
+    if not isinstance(policy, dict) or not isinstance(policy.get("rules", []), list):
+        raise PolicyError(f"policy {policy!r} must be a dict whose rules are a list")
+    if policy.get("default", "deny") not in EFFECTS:
+        raise PolicyError(f"default {policy['default']!r} is not one of {EFFECTS}")
+    ids: list[Any] = []
+    for rule in policy.get("rules", []):
+        fields = rule if isinstance(rule, dict) else {}
+        rule_id, when = fields.get("id"), fields.get("when", [])
+        checks = [
+            (isinstance(rule, dict), "must be a dict"),
+            (isinstance(rule_id, str) and isinstance(fields.get("tool"), str),
+             "needs a string id and tool"),
+            (rule_id not in ids, "repeats the id of an earlier rule"),
+            (fields.get("effect") in EFFECTS, f"needs an effect from {EFFECTS}"),
+            (isinstance(when, list), "needs a list for when"),
+        ]
+        for passed, problem in checks:
+            if not passed:
+                raise PolicyError(f"rule {rule!r} {problem}")
+        ids.append(rule_id)
+        for condition in when:
+            validate_condition(condition)
