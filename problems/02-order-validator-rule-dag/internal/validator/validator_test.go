@@ -178,3 +178,18 @@ func TestRegisterAll(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateLevelWithoutRaces(t *testing.T) {
+	v := New()
+	must(t, v.Register(&rules.QuantityRule{Base: rules.Base{RuleID: "quantity"}}))
+	for i := 0; i < 20; i++ { // 20 rules in one level, all running at once
+		must(t, v.Register(&rules.QuantityRule{Base: rules.Base{RuleID: fmt.Sprintf("r%02d", i), DependsOn: []string{"quantity"}}}))
+	}
+	for run := 0; run < 50; run++ {
+		rep, err := v.Validate(context.Background(), usOrder(item("A", "toys", 1500)))
+		must(t, err)
+		if !rep.Valid || len(rep.Results) != 21 {
+			t.Fatalf("run %d: valid = %v with %d results, want true with 21\n%s", run, rep.Valid, len(rep.Results), rep)
+		}
+	}
+}
