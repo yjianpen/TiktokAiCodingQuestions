@@ -41,6 +41,25 @@ def find_problem(query: str, problems_dir: Path = PROBLEMS) -> tuple[Path, dict[
     return matches[0], tomllib.loads((matches[0] / "problem.toml").read_text())
 
 
+def list_problems(args: list[str], problems_dir: Path = PROBLEMS) -> int:
+    """`practice.py list`: one line per problem with its id, title, kind, time and stages."""
+    if args:
+        print(f"practice.py list takes no arguments, not {' '.join(args)!r}", file=sys.stderr)
+        return 2
+    metas = [tomllib.loads(toml.read_text()) for toml in sorted(problems_dir.glob("*/problem.toml"))]
+    if not metas:
+        print(f"no problems found in {problems_dir}", file=sys.stderr)
+        return 1
+    width = max(len(meta["title"]) for meta in metas)
+    for meta in metas:
+        print(f"{meta['id']}  {meta['title']:<{width}}  {meta['kind']:<6} "
+              f"{meta['time_limit_minutes']:>3} min  {meta['stages']} stages")
+    return 0
+
+
+COMMANDS["list"] = (list_problems, "list the problems")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command named by argv[0] (default: the command line) and return its exit code.
 
