@@ -2,7 +2,8 @@
 # a starter/: the reference solution passes all its tests, visible and hidden, and the
 # starter does not (otherwise there would be nothing to practise). The practice codebases
 # (Go with go.mod, Java with build.sh) must pass their own test suites, as they do at the
-# start; their planted bugs are found by running them, not by these tests.
+# start; their planted bugs are found by running them, not by these tests. On the solution-02
+# branch, where problem 02's bugs are fixed, the Go tests also run under the race detector.
 name: tests
 
 on:
@@ -53,10 +54,10 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"  # the oldest the Java codebases support
-      - name: Go codebases vet and pass their tests
+      - name: Go codebases vet and pass their tests, free of data races
         run: |
           for module in problems/*/go.mod; do
-            (cd "$(dirname "$module")" && go vet ./... && go test ./...)
+            (cd "$(dirname "$module")" && go vet ./... && go test -race ./...)
           done
       - name: Java codebases pass their tests
         run: |

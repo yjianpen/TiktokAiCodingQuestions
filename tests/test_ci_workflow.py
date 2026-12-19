@@ -20,7 +20,7 @@ MUST_CONTAIN = [
     "uses: actions/setup-go@v5",
     'go-version: "1.22"',                                 # the Go codebases' minimum
     "for module in problems/*/go.mod; do",                # every Go codebase
-    "go vet ./... && go test ./...)",
+    "go vet ./... && go test -race ./...)",              # solution-02: problem 02's race is fixed
     "uses: actions/setup-java@v4",
     'java-version: "17"',                                 # the Java codebases' minimum
     "for build in problems/*/build.sh; do",               # every Java codebase
