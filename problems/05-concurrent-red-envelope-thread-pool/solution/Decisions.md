@@ -222,3 +222,13 @@
   `Main`'s `unaccounted` check.
 - **Sub-headings (`###`), not numbered `##` sections.** The notes test reads `## 1.` to `## 4.`
   as the Problem 0 answers and requires them to be consecutive.
+
+## PR 69: merge `main` for the CI fix
+
+- **Why:** CI on this branch runs problem 02's Go tests too, and problem 02's planted map race
+  crashed them about 1 run in 400 (`fatal error: concurrent map writes`). PR 62 fixed that on
+  `main` by running the Go tests on one CPU. Its reasoning is in problem 02's `Decisions.md`.
+- **A merge, not a cherry-pick:** `main` had nothing else this branch lacks, so merging keeps
+  the two in step and adds only PR 62's 21 lines.
+- **No new test and 0 functions:** the change is to CI config, and the existing suites are the
+  test.
