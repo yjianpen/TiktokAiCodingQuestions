@@ -24,3 +24,21 @@ How each PR's decisions were made, and what they trade away.
     (`Logger.recordFiltered()`), two methods that don't exist (`AsyncDispatcher.dispatch()`,
     `EventGenerator.generate()`), a renamed `CountingAppender` method, and a section numbered
     5 instead of 4.
+
+## PR 59: Problem 1, levels compare by severity
+
+- **Fix the order and the comparison, not just one.** Reordering the enum fixes every place
+  that sorts or compares by declaration order, including ones nobody has found yet. Using
+  `isAtLeast` in `isEnabled` means the threshold no longer depends on that order. Moving
+  NOTICE changes `Level.ordinal()`, but nothing here persists ordinals, so that's safe.
+- **Not a `severity`-based `Comparator` passed to the `TreeMap`.** That would fix one map and
+  leave the trap in place for the next one. With the declaration in order, every sorted view
+  is right by default.
+- **The test checks every threshold against every level** (7 × 7 pairs) through a real logger,
+  then checks that the `by level` map comes out in severity order. Checking only WARN and
+  NOTICE, the two the task mentions, would miss a future level declared out of place.
+  - It catches the old code, the half-fix that changes `isEnabled` without reordering, and an
+    `isAtLeast` changed to `>`.
+  - Reordering alone, keeping `compareTo`, passes: it's correct behaviour, just less
+    explicit.
+- **2 functions:** `isEnabled` and the test. The enum reorder isn't a function.

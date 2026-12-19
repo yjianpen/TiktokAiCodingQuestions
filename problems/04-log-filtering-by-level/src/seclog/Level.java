@@ -6,15 +6,19 @@ import java.util.Locale;
  * Log levels. Each level has a numeric severity; higher is more severe.
  *
  * NOTICE was added in 3.2 for syslog compatibility (RFC 5424 severity 5).
+ *
+ * Declared in severity order, because an enum's {@code compareTo} and the order of an
+ * {@code EnumMap} or {@code TreeMap} follow the declaration. Compare thresholds with
+ * {@link #isAtLeast}, which uses the severity itself.
  */
 public enum Level {
     TRACE(100),
     DEBUG(200),
     INFO(300),
+    NOTICE(350),
     WARN(400),
     ERROR(500),
-    FATAL(600),
-    NOTICE(350);
+    FATAL(600);
 
     private final int severity;
 
