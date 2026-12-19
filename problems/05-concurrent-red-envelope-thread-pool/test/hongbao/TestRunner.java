@@ -32,6 +32,7 @@ public final class TestRunner {
         TESTS.put("concurrent credits all land", TestRunner::concurrentCreditsAllLand);
         TESTS.put("tiny and ordinary envelopes split exactly", TestRunner::tinyAndOrdinaryEnvelopesSplitExactly);
         TESTS.put("a full server answers BUSY at once", TestRunner::fullServerAnswersBusyAtOnce);
+        TESTS.put("workers have names", TestRunner::workersHaveNames);
     }
 
     public static void main(String[] args) {
@@ -234,5 +235,24 @@ public final class TestRunner {
             eq(GrabResult.ok(500), first.get());
         }
         eq(600 - GrabServer.QUEUE_PER_THREAD, busy);
+    }
+
+    static void workersHaveNames() throws Exception {
+        // While a tap is stuck in the risk check, find the thread running it in a thread dump.
+        EnvelopeService svc = new EnvelopeService(new Ledger(), new Splitter(7), new RiskCheck(200_000_000));
+        try (GrabServer server = new GrabServer(svc, 2)) {
+            Future<GrabResult> tap = server.submit(svc.create("boss", 500, 1, LATER), "alice");
+            Thread.sleep(50);
+            List<String> inRiskCheck = new ArrayList<>();
+            for (Map.Entry<Thread, StackTraceElement[]> thread : Thread.getAllStackTraces().entrySet()) {
+                for (StackTraceElement frame : thread.getValue()) {
+                    if (frame.getClassName().equals("hongbao.RiskCheck")) {
+                        inRiskCheck.add(thread.getKey().getName());
+                    }
+                }
+            }
+            eq(List.of(GrabServer.WORKER_NAME + "1"), inRiskCheck);
+            eq(GrabResult.ok(500), tap.get());
+        }
     }
 }

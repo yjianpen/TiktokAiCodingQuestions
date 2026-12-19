@@ -155,4 +155,12 @@ long after the user had given up.
 - **`DiscardPolicy`** is the one to avoid most: `submit` returns a future that never
   completes, so the caller hangs forever.
 
-Thread names and shutdown are the next PR.
+**Thread names:** `hongbao-grab-1`, `hongbao-grab-2`, and so on, from a thread factory. The
+default names (`pool-5-thread-1`) say nothing. During an incident, the first things you look
+at are a thread dump (`jstack`) and log lines, which carry the thread name:
+- With names, a dump showing every `hongbao-grab-*` thread parked in `RiskCheck.check` says
+  at once that grabs are stuck waiting on the risk service, not on a lock.
+- Metrics and profilers group by thread name, so the grab pool's CPU and blocking time can
+  be told apart from the sweeper's and the HTTP layer's.
+
+Shutdown is the next PR.
