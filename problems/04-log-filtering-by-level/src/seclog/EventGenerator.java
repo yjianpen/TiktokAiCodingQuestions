@@ -1,5 +1,6 @@
 package seclog;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
@@ -14,6 +15,9 @@ import java.util.concurrent.atomic.LongAdder;
 public final class EventGenerator implements Runnable {
     /** Ground truth: how many events each source tried to log. */
     public static final ConcurrentHashMap<String, LongAdder> PRODUCED = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Long> producedAudit = new ConcurrentHashMap<>();
+    /** Ground truth for Problem 4: how many audit events (tagged security) each source tried to log. */
+    public static final Map<String, Long> PRODUCED_AUDIT = Collections.unmodifiableMap(producedAudit);
 
     private static final String[] USERS = {"alice", "bob", "carol", "dave", "erin", "svc-backup"};
     private static final String[] IPS = {"203.0.113.7", "198.51.100.4", "192.0.2.10", "10.1.4.22", "172.16.9.3"};
@@ -85,6 +89,9 @@ public final class EventGenerator implements Runnable {
             }
         }
         PRODUCED.computeIfAbsent(source, k -> new LongAdder()).increment();
+        if (tags.contains(LogManager.AUDIT_TAG)) {
+            producedAudit.merge(source, 1L, Long::sum);
+        }
         manager.getLogger(component).log(level, source, message, tags, f);
     }
 

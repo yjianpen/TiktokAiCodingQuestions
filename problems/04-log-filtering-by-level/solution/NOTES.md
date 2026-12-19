@@ -194,3 +194,15 @@ able to drop one, and each now lets it through:
 
 Still to do for Problem 4: a full queue can still drop audit events, and the summary doesn't
 show audit counts yet.
+
+## Problem 4: counting audit events
+
+Two counters, one at each end of the pipeline, keyed by source:
+
+- **Produced:** `EventGenerator.PRODUCED_AUDIT`, counted in the generator next to `PRODUCED`,
+  before the event reaches the logger. It's the ground truth: it can't be lost by anything the
+  pipeline does.
+- **Delivered:** `CountingAppender.auditBySource`, counted when the appender receives the event.
+
+For audit events, these two must be equal. Anything less means an audit record was lost
+somewhere in between, and the source says where to look. The summary will print both.

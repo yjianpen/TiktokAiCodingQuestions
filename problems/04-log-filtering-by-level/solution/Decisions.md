@@ -180,3 +180,24 @@ How each PR's decisions were made, and what they trade away.
     thresholds), and "any tag bypasses" in either `Logger.log` or `dispatch`.
 - **5 functions** (you allowed this): `Logger.log`, `LogManager.dispatch`, the new test, and
   the 2 updated tests.
+
+## PR 66: Problem 4, audit counts per source
+
+- **Counted at the two ends,** in the generator and in the counting appender, not in
+  `LogManager`. A count inside the pipeline would only prove the pipeline agrees with itself.
+- **`ConcurrentHashMap<String, Long>` with `merge(source, 1L, Long::sum)`,** not `LongAdder`
+  like the existing counters. `merge` is atomic per key and needs no lambda, which keeps this
+  PR at 3 functions. Contention isn't a concern: in the generator each source has its own
+  thread and key, and the appender is called by one thread.
+- **Exposed as read-only views** (`Collections.unmodifiableMap`) in public fields, rather
+  than snapshot methods, also for the function budget. Callers copy them when they need a
+  snapshot (`new TreeMap<>(...)`). `PRODUCED` is already a public field, so this matches.
+- **The test** runs the 4 generators on the test thread (5,000 events each, so no load and no
+  drops) and checks, per source: some but not all events are audit events; produced equals
+  delivered; and delivered equals a count of `security` events in a `MemoryAppender`.
+  - It catches the appender counting every event, the generator counting every event, the
+    appender counting the wrong tag, and counts keyed by logger name instead of source.
+  - It doesn't catch the generator counting *any* tagged event: every tag set it emits
+    includes `security` (`page` always comes with it), so for this data the two are the same.
+- **Under load** (a full queue) is the next PR's test, once audit events wait for room.
+- **3 functions** (you allowed this): `EventGenerator.emit`, `CountingAppender.append` and the test.
