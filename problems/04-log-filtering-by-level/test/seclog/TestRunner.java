@@ -29,6 +29,7 @@ public final class TestRunner {
         TESTS.put("events reach ancestor appenders", TestRunner::eventsReachAncestorAppenders);
         TESTS.put("non-additive logger stops propagation", TestRunner::nonAdditiveStopsPropagation);
         TESTS.put("levels compare by severity everywhere", TestRunner::levelsCompareBySeverityEverywhere);
+        TESTS.put("each appender has its own threshold", TestRunner::eachAppenderHasItsOwnThreshold);
     }
 
     public static void main(String[] args) {
@@ -150,6 +151,30 @@ public final class TestRunner {
         List<Level> bySeverity = new ArrayList<>(List.of(all));
         bySeverity.sort(java.util.Comparator.comparingInt(Level::severity));
         eq(bySeverity, new ArrayList<>(counter.byLevel().keySet()));
+    }
+
+    static void eachAppenderHasItsOwnThreshold() throws Exception {
+        try (LogManager m = new LogManager(1024, FIXED)) {
+            MemoryAppender console = new MemoryAppender("console");
+            MemoryAppender counter = new MemoryAppender("counter");
+            m.root().addAppender(console);
+            m.root().addAppender(counter);
+            m.setAppenderLevel("console", Level.WARN);
+            Logger l = m.getLogger("waf.rules");
+            for (Level lvl : List.of(Level.INFO, Level.NOTICE, Level.WARN, Level.ERROR)) {
+                l.log(lvl, "waf", "event");
+            }
+            awaitSize(counter, 4);  // the counter has no threshold of its own: it sees all 4
+            List<Level> seen = new ArrayList<>();
+            for (LogEvent e : console.snapshot()) {
+                seen.add(e.level());
+            }
+            eq(List.of(Level.WARN, Level.ERROR), seen);
+
+            m.setAppenderLevel("console", null);  // removed: the console sees INFO again
+            l.info("waf", "after");
+            awaitSize(console, 3);
+        }
     }
 
     // keep imports used

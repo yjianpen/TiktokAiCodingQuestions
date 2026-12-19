@@ -1,6 +1,7 @@
 package seclog;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -19,6 +20,7 @@ public final class LogManager implements AutoCloseable {
     private final Clock clock;
     private final AtomicLong seq = new AtomicLong();
     private final ConcurrentHashMap<String, LongAdder> filtered = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Level> appenderLevels = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
     public LogManager(int queueCapacity, Clock clock) {
@@ -74,8 +76,27 @@ public final class LogManager implements AutoCloseable {
 
     long nextSeq() { return seq.incrementAndGet(); }
 
+    /**
+     * Sets the minimum level the appender with this name receives, on top of the loggers'
+     * levels; {@code null} removes it. Safe to call while producers are logging.
+     */
+    public void setAppenderLevel(String appenderName, Level min) {
+        if (min == null) {
+            appenderLevels.remove(appenderName);
+        } else {
+            appenderLevels.put(appenderName, min);
+        }
+    }
+
     void dispatch(LogEvent event, List<Appender> targets) {
-        dispatcher.submit(event, targets);
+        List<Appender> wanted = new ArrayList<>(targets.size());
+        for (Appender a : targets) {
+            Level min = appenderLevels.get(a.name());
+            if (min == null || event.level().isAtLeast(min)) {
+                wanted.add(a);
+            }
+        }
+        dispatcher.submit(event, wanted);
     }
 
     void recordFiltered(String source) {

@@ -88,3 +88,22 @@ order instead of severity:
 **Either change alone would fix the threshold.** Reordering alone makes `compareTo` correct
 too, and the test passes with it. I did both: the order fixes every sorted view, and
 `isAtLeast` states the intent where the decision is made.
+
+## Problem 1: a threshold per appender
+
+`LogManager.setAppenderLevel()` sets the minimum level one appender receives, by its name, on
+top of the loggers' levels. `null` removes it. `LogManager.dispatch()` leaves out the appenders
+whose threshold an event doesn't reach before it queues the event.
+
+**An event goes through two filters, in order:**
+1. **The logger's level** decides whether the event exists at all. Below it, the event is
+   counted as filtered and never built.
+2. **Each appender's threshold** decides who receives it. The console can show WARN and above
+   while the counter still sees every event that passed the loggers.
+
+That's why an appender threshold doesn't make an event "filtered" in the summary: the event
+was still delivered, to the appenders that wanted it.
+
+**Where the check runs:** on the producer thread, in `LogManager.dispatch()`. Events are
+dropped there for appenders that don't want them, before they reach the queue, and the
+single dispatcher thread does less work.
