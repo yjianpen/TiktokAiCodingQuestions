@@ -15,7 +15,16 @@ MUST_CONTAIN = [
     "uses: actions/setup-python@v5",
     "run: pip install -r requirements.txt",
     "TARGET: solution\n        run: python -m pytest -q\n",  # solution: whole suite, hidden tests included
-    "for problem in problems/*/; do",                     # starter: checked problem by problem
+    "for starter in problems/*/starter/; do",             # starter: checked problem by problem,
+    'problem=$(dirname "$starter")',                      #   only where there is a starter
+    "uses: actions/setup-go@v5",
+    'go-version: "1.22"',                                 # the Go codebases' minimum
+    "for module in problems/*/go.mod; do",                # every Go codebase
+    "go vet ./... && go test ./...)",
+    "uses: actions/setup-java@v4",
+    'java-version: "17"',                                 # the Java codebases' minimum
+    "for build in problems/*/build.sh; do",               # every Java codebase
+    "./build.sh test)",
     'if TARGET=starter python -m pytest -q "$problem"',
     "exit 1",                                             # a starter that passes fails the build
     "run: python practice.py list",
