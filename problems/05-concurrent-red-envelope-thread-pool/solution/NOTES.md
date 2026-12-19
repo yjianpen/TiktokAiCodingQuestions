@@ -163,4 +163,13 @@ at are a thread dump (`jstack`) and log lines, which carry the thread name:
 - Metrics and profilers group by thread name, so the grab pool's CPU and blocking time can
   be told apart from the sweeper's and the HTTP layer's.
 
-Shutdown is the next PR.
+**Shutdown:** `close()` stops in three steps.
+1. `shutdown`: new taps are rejected, so they answer `BUSY`, but every tap already
+   accepted still runs. Those users were told nothing yet, so dropping them would be the
+   spinner again.
+2. `awaitTermination` for up to 1 s: a full queue drains in about 100 ms, so 1 s covers it with room
+   to spare, and a deploy still never hangs on a stuck call.
+3. Past the limit, `shutdownNow`: it interrupts the running taps and returns the queued
+   ones, which `close()` cancels. Without the cancel, their futures would never complete and
+   their callers would wait forever. If the thread calling `close()` is itself interrupted,
+   it skips to this step and keeps its interrupt flag set.

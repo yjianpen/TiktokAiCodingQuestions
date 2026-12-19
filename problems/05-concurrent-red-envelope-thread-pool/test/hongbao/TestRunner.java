@@ -33,6 +33,7 @@ public final class TestRunner {
         TESTS.put("tiny and ordinary envelopes split exactly", TestRunner::tinyAndOrdinaryEnvelopesSplitExactly);
         TESTS.put("a full server answers BUSY at once", TestRunner::fullServerAnswersBusyAtOnce);
         TESTS.put("workers have names", TestRunner::workersHaveNames);
+        TESTS.put("close finishes accepted taps, within a limit", TestRunner::closeFinishesAcceptedTapsWithinALimit);
     }
 
     public static void main(String[] args) {
@@ -254,5 +255,36 @@ public final class TestRunner {
             eq(List.of(GrabServer.WORKER_NAME + "1"), inRiskCheck);
             eq(GrabResult.ok(500), tap.get());
         }
+    }
+
+    static void closeFinishesAcceptedTapsWithinALimit() throws Exception {
+        // 1 worker, 5 taps of 50 ms each, closed at once: all 5 were accepted, so all 5 finish.
+        EnvelopeService quick = new EnvelopeService(new Ledger(), new Splitter(7), new RiskCheck(50_000_000));
+        String id = quick.create("boss", 500, 5, LATER);
+        List<Future<GrabResult>> taps = new ArrayList<>();
+        GrabServer server = new GrabServer(quick, 1);
+        for (int i = 0; i < 5; i++) {
+            taps.add(server.submit(id, "user-" + i));
+        }
+        server.close();
+        for (Future<GrabResult> tap : taps) {
+            check(tap.isDone(), "close() returned before an accepted tap finished");
+            eq(GrabResult.Status.OK, tap.get().status());
+        }
+        eq(GrabResult.Status.BUSY, server.submit(id, "late").get().status());
+
+        // A tap stuck for 10 s: close() gives up after its limit, and the tap queued behind it
+        // is cancelled rather than left for its caller to wait on forever.
+        EnvelopeService stuck = new EnvelopeService(new Ledger(), new Splitter(7), new RiskCheck(10_000_000_000L));
+        String slow = stuck.create("boss", 500, 5, LATER);
+        GrabServer stuckServer = new GrabServer(stuck, 1);
+        stuckServer.submit(slow, "alice");
+        Future<GrabResult> queued = stuckServer.submit(slow, "bob");
+        long start = System.nanoTime();
+        stuckServer.close();
+        long tookMs = (System.nanoTime() - start) / 1_000_000;
+        check(tookMs >= GrabServer.CLOSE_LIMIT_MS && tookMs < GrabServer.CLOSE_LIMIT_MS + 500,
+                "close() took " + tookMs + " ms, not its " + GrabServer.CLOSE_LIMIT_MS + " ms limit");
+        check(queued.isCancelled(), "a queued tap was neither run nor cancelled");
     }
 }

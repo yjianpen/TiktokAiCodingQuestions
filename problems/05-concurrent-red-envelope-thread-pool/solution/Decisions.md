@@ -160,3 +160,28 @@
   lambdas, to stay within 3 functions.
   - The default factory fails it (`pool-5-thread-1`), and so does a factory that leaves the
     number off (`hongbao-grab-`). The fix passed 10 runs in 10.
+
+## PR 55: Problem 4, close() lets accepted taps finish, within a limit
+
+- **The standard three steps,** as the `ExecutorService` javadoc shows them: `shutdown`, then
+  `awaitTermination` with a limit, then `shutdownNow`. A reviewer recognises it at once.
+- **The limit is a constant (1 s), not a constructor argument.** Changing the constructor
+  would add a function to this PR, and nothing needs a different limit yet. 1 s is about ten
+  times what a full queue takes to drain. The cost is that the test spends 1 s waiting it out.
+- **Queued taps are cancelled after the limit, not just dropped.** `shutdownNow()` returns
+  them without running them, and a future that never completes hangs its caller. Cancelling
+  makes `get()` throw `CancellationException` instead.
+- **Interrupted taps still finish in this simulation.** `RiskCheck` parks, and a park returns
+  early on interrupt, so a tap interrupted in its risk check goes on to pay. A real remote
+  call would throw on interrupt and the tap would fail. I left `RiskCheck` alone, because
+  changing it is outside this PR and the test only needs the risk call to stop waiting.
+- **`Main` needs no change:** it reads every future before `close()`, so the wait is
+  instant there.
+- **The test has two halves.**
+  - 5 accepted taps on 1 worker must all be finished when `close()` returns, and a tap after
+    it must get `BUSY`.
+  - A tap stuck for 10 s must make `close()` return after 1 to 1.5 s, with the tap queued
+    behind it cancelled.
+  - It caught each of 4 wrong versions: `shutdown` only (the old code), `shutdownNow` at
+    once, waiting with no limit, and `shutdownNow` without cancelling the queue. The fix
+    passed 10 runs in 10.

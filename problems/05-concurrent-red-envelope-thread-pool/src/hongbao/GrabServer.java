@@ -24,6 +24,9 @@ public final class GrabServer implements AutoCloseable {
     /** Worker threads are named {@code hongbao-grab-1}, {@code hongbao-grab-2}, and so on. */
     static final String WORKER_NAME = "hongbao-grab-";
 
+    /** How long {@link #close()} waits for accepted taps: a full queue drains in about 100 ms. */
+    static final long CLOSE_LIMIT_MS = 1000;
+
     private final EnvelopeService service;
     private final ExecutorService pool;
 
@@ -52,8 +55,23 @@ public final class GrabServer implements AutoCloseable {
         return ((ThreadPoolExecutor) pool).getQueue().size();
     }
 
+    /**
+     * Stops taking taps and lets the accepted ones finish, for up to {@link #CLOSE_LIMIT_MS}.
+     * After that, running taps are interrupted and queued ones cancelled, so no caller of
+     * {@link Future#get()} waits forever.
+     */
     @Override
     public void close() {
-        pool.shutdown();
+        pool.shutdown();  // new taps now answer BUSY; queued ones still run
+        try {
+            if (pool.awaitTermination(CLOSE_LIMIT_MS, TimeUnit.MILLISECONDS)) {
+                return;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();  // keep the caller's interrupt, and stop now
+        }
+        for (Runnable queued : pool.shutdownNow()) {
+            ((Future<?>) queued).cancel(false);
+        }
     }
 }
