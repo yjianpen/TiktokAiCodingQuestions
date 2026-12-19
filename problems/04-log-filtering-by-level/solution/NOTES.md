@@ -1,0 +1,67 @@
+# Problem 04 notes
+
+Answers to TASKS.md, one section per problem. Problem 0's four questions are sections 1 to 4.
+
+## 1. The path of one `waf` event
+
+On a `waf` producer thread:
+1. `EventGenerator.run()` calls `EventGenerator.emit()`, which picks a level and message,
+   counts the event as produced, and asks `LogManager.getLogger()` for `waf.edge` or
+   `waf.rules`.
+2. `Logger.log()` asks `Logger.isEnabled()`, which compares the event's level with
+   `Logger.effectiveLevel()`. If it doesn't pass, `LogManager.recordFiltered()` counts it
+   and the event goes no further.
+3. If it passes, `Logger.log()` takes the next sequence number from `LogManager`, builds a
+   `LogEvent` with `LogEvent.builder()` (copying in the fields with `Logger.addFields()`),
+   and gathers the appenders with `Logger.collectAppenders()`: its own, then each
+   ancestor's (`waf`, then `root`) while the logger is additive.
+4. `LogManager.dispatch()` passes the event and its appenders to
+   `AsyncDispatcher.submit()`, which puts them on the bounded queue, or counts the event as
+   dropped if the queue is full.
+
+On the `seclog-dispatcher` thread:
+
+5. `AsyncDispatcher.loop()` takes it off the queue and `AsyncDispatcher.deliver()` calls
+   each appender in turn: `CountingAppender.append()`, which `Main` attached to `root`, and
+   `ConsoleAppender.append()` (formatting with `PatternFormatter`) when run with `--console`.
+
+Classes passed through: `EventGenerator`, `LogManager`, `Logger`, `LogEvent`,
+`AsyncDispatcher`, `CountingAppender`.
+
+## 2. Which code runs on which thread
+
+| Thread | Runs |
+|---|---|
+| **Producers:** 4 pool threads, one per source, started by `Main` | `EventGenerator.run()` and everything it calls: logger lookup, the level check, building the event, counting filtered events, and `AsyncDispatcher.submit()` |
+| **Dispatcher:** one thread, `seclog-dispatcher` | `AsyncDispatcher.loop()` and `AsyncDispatcher.deliver()`, so every `append()` and the formatting |
+| **Main thread** | Parsing flags, `LogManager.configure()`, waiting for the producers, `LogManager.close()` (which stops the dispatcher and closes the appenders), and `Main.printSummary()` |
+
+So level filtering happens on the producer threads, before the queue. Appenders run on one
+thread only, so they see events one at a time.
+
+## 3. What `unaccounted` means
+
+For each source, `unaccounted = produced - filtered - delivered`:
+- **produced:** counted by `EventGenerator.emit()` before it logs;
+- **filtered:** counted by `LogManager.recordFiltered()` when the level check rejects an event;
+- **delivered:** counted by `CountingAppender.append()`.
+
+Every event should end up either filtered on purpose or delivered, so it should be 0.
+Anything else is an event that vanished without anyone choosing to drop it. It could have
+been dropped because the queue was full (that's counted in `pipeline`, but not subtracted
+here), left in the queue at shutdown, or lost to an appender error. For security logs, a
+vanished event is a missing piece of evidence. That's why the summary reconciles at all.
+
+## 4. How the effective level of `waf.rules` is chosen
+
+`Logger.effectiveLevel()` starts at the logger itself and walks up its parents, returning the
+first level that's set:
+1. `waf.rules` has no level of its own (`null` means inherit);
+2. `waf` has one, so that's the answer. `root` is never consulted.
+
+With `--levels root=INFO,waf=DEBUG`, `waf.rules` is DEBUG. If `waf` were set to `inherit`, the
+walk would reach `root` and use its level. `root` always has one, INFO unless configured.
+`LogManager.getLogger()` creates `waf` as the parent the first time `waf.rules` is asked for,
+so the chain always exists.
+
+The threshold is then compared in `Logger.isEnabled()`, which is where Problem 1 starts.
