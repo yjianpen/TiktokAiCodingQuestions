@@ -35,6 +35,7 @@ public final class TestRunner {
         TESTS.put("close delivers everything still queued", TestRunner::closeDeliversEverythingQueued);
         TESTS.put("audit events pass levels, thresholds and filters", TestRunner::auditEventsPassEveryFilter);
         TESTS.put("audit events are counted per source", TestRunner::auditEventsAreCountedPerSource);
+        TESTS.put("a full queue drops no audit event", TestRunner::fullQueueDropsNoAuditEvent);
     }
 
     public static void main(String[] args) {
@@ -337,6 +338,45 @@ public final class TestRunner {
             check(produced > 0 && produced < all, source + ": " + produced + " audit events of " + all);
             eq(produced, counter.auditBySource.get(source));
             eq(seen.get(source), counter.auditBySource.get(source));
+        }
+    }
+
+    /**
+     * Problem 4 under load: 4 producers log every event into an 8-slot queue, so most events are
+     * dropped. No audit event may be, and each source's audit events must arrive in the order
+     * that source produced them.
+     */
+    static void fullQueueDropsNoAuditEvent() throws Exception {
+        Map<String, Long> before = new java.util.TreeMap<>(EventGenerator.PRODUCED_AUDIT);
+        LogManager m = new LogManager(8, FIXED);
+        m.configure("root=TRACE");
+        CountingAppender counter = new CountingAppender();
+        MemoryAppender mem = new MemoryAppender("mem");
+        m.root().addAppender(counter);
+        m.root().addAppender(mem);
+        List<String> sources = List.of("auth", "waf", "edr", "dns");
+        List<Thread> producers = new ArrayList<>();
+        long seed = 11;
+        for (String source : sources) {
+            producers.add(new Thread(new EventGenerator(source, 20_000, seed++, m)));
+        }
+        producers.forEach(Thread::start);
+        for (Thread t : producers) {
+            t.join();
+        }
+        m.close();
+        check(m.stats().get("dropped_queue_full") > 0, "the queue never filled, so this proves nothing");
+        Map<String, Long> lastSeq = new java.util.HashMap<>();
+        for (LogEvent e : mem.snapshot()) {
+            if (e.hasTag("security")) {
+                long prev = lastSeq.getOrDefault(e.source(), -1L);
+                check(e.seq() > prev, e.source() + " audit event " + e.seq() + " arrived after " + prev);
+                lastSeq.put(e.source(), e.seq());
+            }
+        }
+        for (String source : sources) {
+            long produced = EventGenerator.PRODUCED_AUDIT.get(source) - before.getOrDefault(source, 0L);
+            eq(source + "=" + produced, source + "=" + counter.auditBySource.get(source));
         }
     }
 

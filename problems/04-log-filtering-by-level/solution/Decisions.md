@@ -201,3 +201,29 @@ How each PR's decisions were made, and what they trade away.
     includes `security` (`page` always comes with it), so for this data the two are the same.
 - **Under load** (a full queue) is the next PR's test, once audit events wait for room.
 - **3 functions** (you allowed this): `EventGenerator.emit`, `CountingAppender.append` and the test.
+
+## PR 67: Problem 4, a full queue drops no audit event
+
+- **The producer waits, in `submit`.** The alternatives:
+  - a separate audit queue: two queues and one worker would make per-source order depend on
+    how the worker interleaves them;
+  - evicting a non-audit event to make room: `ArrayBlockingQueue` can't remove from the middle
+    cheaply, and it still fails when the queue is all audit events;
+  - an unbounded queue for audit events: trades a blocked producer for running out of memory.
+  Waiting keeps one queue, one order and a fixed memory bound.
+- **50 ms steps, re-checking `running`,** rather than `put`, which waits forever. `put` would
+  strand a producer when shutdown stops the worker; this way it gives up and counts the drop.
+- **The worker never waits** (`Thread.currentThread() != worker`). It is the only thread that
+  makes room, so waiting would deadlock.
+- **The test** runs the 4 generators on their own threads, logging everything (`root=TRACE`)
+  into an 8-slot queue. Per source, audit events produced must equal audit events delivered, in
+  increasing `seq` order. It also checks the queue really overflowed (`dropped_queue_full > 0`),
+  so it can't pass without load.
+  - The code before this PR fails it 3 runs in 3 (auth: 20–1,164 of 2,012 audit events).
+  - It catches every event waiting (no drops at all), waiting for the wrong tag, and delivering
+    the audit event on the producer thread when the queue is full (out of order).
+  - It doesn't catch: waiting only once for 50 ms, since the worker always makes room within
+    that time here; no worker check; or `put` instead of steps. Each needs an appender that
+    stalls or logs, which is another class with methods, over the function budget.
+  - It passed 20 runs in 20 with 4 suites running at once. The suite takes about 3 seconds.
+- **2 functions:** `AsyncDispatcher.submit` and the test.
