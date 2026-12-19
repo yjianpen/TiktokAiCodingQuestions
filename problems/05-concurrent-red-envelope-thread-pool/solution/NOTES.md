@@ -192,3 +192,91 @@ envelope.
 **Why `remainingFen` is set to 0:** the money has left the envelope, so the envelope should
 say so. Anything that reads it later, such as a report or a second sweeper, then sees 0
 instead of money that's already been refunded.
+
+## Follow-up questions
+
+### Many servers: grabbing atomically in Redis or MySQL
+
+Once the envelope lives outside one JVM, `synchronized` protects nothing: the check and the
+update have to be one operation in the store itself.
+
+- **Redis, shares split in advance (my default for a rush).** When the envelope is created,
+  run the splitter once and push every share onto a list. A grab is one Lua script: if the
+  user is in the envelope's "grabbed" set, answer `ALREADY_GRABBED`; otherwise pop a share,
+  add the user to the set, and return the share. Redis runs a script with nothing else in
+  between, so check and take are one step, and it handles tens of thousands of grabs a
+  second on one key. Expiry: the refund script pops whatever is left, in the same way.
+- **MySQL, one row per envelope.**
+  `UPDATE envelope SET remaining_count = remaining_count - 1, remaining_fen = remaining_fen - ? WHERE id = ? AND remaining_count > 0 AND NOT refunded`.
+  If it changed one row, the grab won; zero rows means sold out or expired. The `WHERE` is
+  the check and the `UPDATE` is the take, done atomically by the row lock. The share must be
+  computed from the row's current values, so either split in advance (a `share` table with
+  one row per share and `UPDATE ... SET user = ? WHERE envelope = ? AND user IS NULL LIMIT 1`)
+  or lock the row with `SELECT ... FOR UPDATE` first.
+- **A unique key on (envelope, user)** in the grab record table is the backstop for "already
+  grabbed": a double tap that slips past every check above still fails to insert a second
+  row, and the transaction rolls back.
+- **Usually both:** Redis decides who wins, quickly, and MySQL records it durably, written
+  from a queue (see the ledger question below), with the unique key catching any repeat.
+
+### A hot envelope: 10,000 taps a second for 500 people
+
+Reject as early, and as cheaply, as possible. Only about 500 taps can ever win, so almost
+every tap is a loser, and losers shouldn't cost a database call.
+
+1. **In the app:** disable the button after one tap, and show "opening..." until the answer
+   comes. This removes most double taps before they leave the phone.
+2. **At the gateway:** a rate limit per user and per envelope (a token bucket), so a script
+   or a stuck client can't flood one key.
+3. **In the server, in memory:** a flag per envelope, "sold out", set when the store says so
+   and kept for a few seconds. Taps after that are answered `SOLD_OUT` without touching Redis.
+   A short-lived local counter of remaining shares can let only, say, twice as many taps
+   through as there are shares left.
+4. **The store** (the atomic script or `UPDATE` above) makes the final decision for the few
+   taps that get this far.
+5. **Separate the hot key:** shard envelopes across Redis nodes, so one hot group chat can't
+   slow down everyone else's.
+
+**What losers see:** a fast, clear answer: "too late, all grabbed", or "too many people,
+try again" for `BUSY`. Never a spinner. A fast "no" is a better experience than a slow "no",
+and it frees the server for the taps that can still win.
+
+### The ledger behind a message queue: crediting each share exactly once
+
+Queues deliver at least once, so "exactly once" means **an idempotent consumer**:
+
+- Every grab gets a unique id when it wins (the envelope id plus the user id is already
+  unique, because a user wins at most once per envelope).
+- The consumer writes the credit and the id in one database transaction: insert into a
+  `processed` table with the id as its primary key, and update the balance. If the insert
+  fails on the duplicate key, the message was already applied: acknowledge it and do nothing.
+- Acknowledge the message only after the transaction commits. If the consumer crashes before
+  that, the message comes back and the key makes the retry harmless.
+- On the producer side, write "this grab won" and "send this message" in one transaction too
+  (an outbox table that a relay publishes from), so a win is never recorded without its
+  credit message, or the other way round.
+- **Reconcile anyway:** a daily job that checks each envelope's total equals what grabbers got
+  plus what the sender got back, the same check as `Main`'s `unaccounted` line. Bugs slip past
+  every other mechanism, and money needs a final check.
+
+### Thread pool sizing, and why `Executors` is banned in services
+
+**Formula** (from *Java Concurrency in Practice*):
+threads = cores × target CPU use × (1 + wait time / compute time).
+- **CPU-bound work** (wait time about 0): about the number of cores, plus one to cover a
+  thread that's briefly stalled.
+- **I/O-bound work**, like a grab that waits on a remote risk check: many more. If a tap
+  spends 0.2 ms waiting and 0.02 ms computing, that's 11 threads a core. Check it against
+  Little's law: threads needed = requests a second × seconds each request holds a thread.
+  Then measure, because the risk service has its own limit, and more threads only queue
+  there instead.
+
+**Why many style guides (Alibaba's Java guide, for example) forbid them:**
+- `Executors.newFixedThreadPool` and `newSingleThreadExecutor` use an unbounded
+  `LinkedBlockingQueue`. Under overload the queue grows until the process runs out of memory,
+  and every queued request waits longer and longer. That's this round's Problem 4.
+- `Executors.newCachedThreadPool` allows up to `Integer.MAX_VALUE` threads. Under overload it
+  starts a thread per request until the machine runs out of threads or memory.
+- Both hide the decisions that matter: queue length, what happens when it's full, and thread
+  names. Building a `ThreadPoolExecutor` directly makes the author choose each one, and makes
+  the reviewer see them.

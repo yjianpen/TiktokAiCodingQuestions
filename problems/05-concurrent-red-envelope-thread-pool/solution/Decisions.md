@@ -209,3 +209,16 @@
   CNY 0.00 unaccounted in 45 of 45 runs (seeds 1 to 15, `--expiry` 20, 50 and 80). Every
   envelope there expires at the same moment, so the window is one instant per run. The test
   is the evidence for this fix, not the simulation.
+
+## PR 57: answers to the follow-up questions
+
+- **Notes only, no code.** The follow-ups are discussion questions, so this PR has no test of
+  its own. `tests/test_codebase_notes.py` still checks NOTES, so every file and function it
+  names in backticks exists.
+- **Each answer gives a default and its trade-off,** not a survey. In an interview, a
+  committed answer with its reasons reads better than a list of options.
+- **Linked back to this round's code** where it helps: the unbounded queue is Problem 4, the
+  per-envelope lock becomes the store's atomic operation, and the reconciliation job is
+  `Main`'s `unaccounted` check.
+- **Sub-headings (`###`), not numbered `##` sections.** The notes test reads `## 1.` to `## 4.`
+  as the Problem 0 answers and requires them to be consecutive.
