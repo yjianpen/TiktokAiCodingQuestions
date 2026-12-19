@@ -81,3 +81,18 @@ How each PR's decisions were made, and what they trade away.
     that's never applied, a threshold set on the counter instead of the console, and
     `valueOf` instead of `parse`. The fix passed 10 runs in 10.
 - **2 functions:** `Main.main` and the test.
+
+### CI fix in PR 61: Go tests run on one CPU
+
+- **Why:** this PR's first CI run failed in problem 02, not problem 04: `fatal error: concurrent
+  map writes` in `Validator.Validate`. That's the data race planted in problem 02 on `main`
+  (fixed only on `solution-02`). It crashes at random: 13 of 100 test processes locally, each
+  running the suite 50 times, so about 1 suite run in 400. The same commit passed on its push run.
+- **Fix:** the workflow's Go step sets `GOMAXPROCS=1`. Two goroutines then never run at the same
+  instant, so the runtime's map check can't fire: 0 of the same 100 processes crashed.
+- **Rejected:** fixing the race on `main` would give away problem 02's answer. Changing problem
+  02's tests would change the question. A re-run only hides the flake.
+- **Trade-off:** CI no longer runs Go goroutines in parallel. The CI promise is only that the
+  codebases build and pass their own suites, and `solution-02`'s fixed tests pass on one CPU
+  (5 runs in 5). Races are found with `go test -race`, which this doesn't affect.
+- **0 functions** (a 5-line workflow change).
