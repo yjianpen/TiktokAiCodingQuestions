@@ -138,3 +138,32 @@ so the summary still reconciles.
 **What "takes effect" means:** an event that read the old filter just before the change can
 still be delivered just after it. Every event that starts dispatching after `setFilters`
 returns sees the new filter. The test checks exactly that, using sequence numbers.
+
+## Problem 3: events lost at shutdown
+
+**Root cause.** `AsyncDispatcher.shutdown()` set `running = false`, interrupted the worker and
+waited at most a second. The worker's loop runs only while `running` is true, so it stopped at
+the next event, and everything still in the queue was thrown away. It wasn't counted as
+dropped either, so it showed up only as `unaccounted`. How much was lost depended on how far
+behind the worker was at close, which is why it happened only sometimes: often nothing, but
+up to 13,000 of 20,216 events in plain runs, and most of them with `--console`.
+
+**Fix.** `shutdown()` no longer interrupts the worker. It waits for the worker to finish the
+event it holds (it exits within one 50 ms poll), then delivers the rest of the queue on the
+closing thread. There's a 2-second limit (`DRAIN_LIMIT_MS`) for both steps together. Every
+queued event ends up delivered or counted in `dropped_queue_full`, never silently lost.
+
+**Slow or hung appenders during shutdown.**
+- **Slow:** the backlog is delivered until the limit runs out, and the rest is counted as
+  dropped. `close()` returns about 2 seconds later at most, plus the time of the event being
+  delivered when the limit hit.
+- **Hung in the worker:** if the worker is still inside an appender when the limit runs out,
+  `shutdown()` delivers nothing more. Calling appenders from a second thread at the same time
+  would break the promise that appenders see one event at a time. The whole backlog is
+  counted as dropped and `close()` returns. The event the worker is stuck on stays in flight:
+  it is neither delivered nor dropped, so `unaccounted` shows 1. The worker is a daemon
+  thread, so it can't stop the JVM from exiting.
+- **Hung on the closing thread:** if an appender hangs while `shutdown()` is delivering the
+  backlog, `close()` hangs too. The limit is checked between events, not during one. Guarding
+  against that needs the appender itself to time out, or delivery on a thread that can be
+  abandoned.

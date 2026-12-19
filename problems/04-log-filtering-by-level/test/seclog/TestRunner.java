@@ -32,6 +32,7 @@ public final class TestRunner {
         TESTS.put("each appender has its own threshold", TestRunner::eachAppenderHasItsOwnThreshold);
         TESTS.put("--console-level limits only the console", TestRunner::consoleLevelLimitsOnlyTheConsole);
         TESTS.put("filters change while producers log", TestRunner::filtersChangeWhileProducersLog);
+        TESTS.put("close delivers everything still queued", TestRunner::closeDeliversEverythingQueued);
     }
 
     public static void main(String[] args) {
@@ -257,5 +258,26 @@ public final class TestRunner {
 
     // keep imports used
     @SuppressWarnings("unused")
+    /**
+     * Problem 3: close() used to interrupt the worker and lose whatever was still queued, without
+     * counting it. A slow console builds a backlog; close() must deliver all of it.
+     */
+    static void closeDeliversEverythingQueued() {
+        int n = 50_000;
+        LogManager m = new LogManager(n, FIXED);
+        CountingAppender counter = new CountingAppender();
+        m.root().addAppender(counter);
+        m.root().addAppender(new ConsoleAppender("console", new PatternFormatter(), new PrintStream(new ByteArrayOutputStream())));
+        Logger l = m.getLogger("edr");
+        for (int i = 0; i < n; i++) {
+            l.info("edr", "event " + i);
+        }
+        check(m.stats().get("delivered") < n, "the worker kept up, so nothing was queued at close; raise n");
+        m.close();
+        eq(0L, m.stats().get("dropped_queue_full"));
+        eq((long) n, m.stats().get("delivered"));
+        eq((long) n, counter.bySource().get("edr"));
+    }
+
     private static final List<Object> UNUSED = new ArrayList<>(List.of(new PrintStream(new ByteArrayOutputStream())));
 }
