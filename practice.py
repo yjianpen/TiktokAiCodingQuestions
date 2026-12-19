@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -126,7 +127,9 @@ def test_problem(args: list[str], root: Path = ROOT) -> int:
 
     With --stage N only tests/test_stageN*.py run; without it, every tests/test_*.py does.
     tests/hidden/ never runs here: those are for `grade`. It prints pytest's output, then
-    a passed/total line, and exits 0 only when every test that ran passed.
+    a passed/total line, and exits 0 only when every test that ran passed. A codebase problem
+    (one with a test_command, such as "go test ./...") runs that command in your workspace
+    instead, all at once, and exits 0 only if it passes.
     """
     stage = args[2] if len(args) == 3 and args[1] == "--stage" else None
     if len(args) not in (1, 3) or (len(args) == 3 and not (stage or "").isdigit()):
@@ -136,10 +139,22 @@ def test_problem(args: list[str], root: Path = ROOT) -> int:
     if stage and not 1 <= int(stage) <= meta["stages"]:
         print(f"{meta['id']} has stages 1 to {meta['stages']}, not {stage}", file=sys.stderr)
         return 2
-    if not (root / "workspace" / folder.name).is_dir():
+    workspace = root / "workspace" / folder.name
+    if not workspace.is_dir():
         print(f"no workspace for {meta['id']} yet: run python practice.py start {meta['id']}",
               file=sys.stderr)
         return 1
+    if "test_command" in meta:  # an existing codebase, tested by its own command
+        if stage:
+            print(f"{meta['id']} runs its own tests all at once: leave out --stage", file=sys.stderr)
+            return 2
+        try:
+            code = subprocess.run(shlex.split(meta["test_command"]), cwd=workspace).returncode
+        except FileNotFoundError as error:  # the language toolchain isn't installed
+            print(f"cannot run {meta['test_command']!r}: {error}", file=sys.stderr)
+            return 1
+        print(f"{meta['id']} {meta['test_command']}: {'passed' if code == 0 else f'failed (exit {code})'}")
+        return 0 if code == 0 else 1
     paths = sorted((folder / "tests").glob(f"test_stage{stage}*.py" if stage else "test_*.py"))
     passed, total, output = run_pytest(paths, "workspace", root)
     print(output, end="")
