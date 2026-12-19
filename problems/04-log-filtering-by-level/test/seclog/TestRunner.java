@@ -34,6 +34,7 @@ public final class TestRunner {
         TESTS.put("filters change while producers log", TestRunner::filtersChangeWhileProducersLog);
         TESTS.put("close delivers everything still queued", TestRunner::closeDeliversEverythingQueued);
         TESTS.put("audit events pass levels, thresholds and filters", TestRunner::auditEventsPassEveryFilter);
+        TESTS.put("audit events are counted per source", TestRunner::auditEventsAreCountedPerSource);
     }
 
     public static void main(String[] args) {
@@ -304,6 +305,38 @@ public final class TestRunner {
             awaitSize(mem, 2);
             eq(List.of("query to newly registered domain", "worker crashed"), mem.snapshot().stream().map(LogEvent::message).toList());
             eq(Map.of("dns", 2L, "waf", 2L), m.filteredBySource());  // only the security tag lets an event through
+        }
+    }
+
+    /**
+     * Problem 4: audit events are counted where they are produced and where they are delivered,
+     * per source. With no load, the two must match, and must match a count of the delivered events.
+     */
+    static void auditEventsAreCountedPerSource() {
+        Map<String, Long> before = new java.util.TreeMap<>(EventGenerator.PRODUCED_AUDIT);
+        Map<String, Long> producedBefore = EventGenerator.producedSnapshot();
+        LogManager m = new LogManager(1 << 16, FIXED);
+        CountingAppender counter = new CountingAppender();
+        MemoryAppender mem = new MemoryAppender("mem");
+        m.root().addAppender(counter);
+        m.root().addAppender(mem);
+        long seed = 7;
+        for (String source : List.of("auth", "waf", "edr", "dns")) {
+            new EventGenerator(source, 5_000, seed++, m).run();
+        }
+        m.close();
+        Map<String, Long> seen = new java.util.TreeMap<>();
+        for (LogEvent e : mem.snapshot()) {
+            if (e.hasTag("security")) {
+                seen.merge(e.source(), 1L, Long::sum);
+            }
+        }
+        for (String source : List.of("auth", "waf", "edr", "dns")) {
+            long produced = EventGenerator.PRODUCED_AUDIT.get(source) - before.getOrDefault(source, 0L);
+            long all = EventGenerator.producedSnapshot().get(source) - producedBefore.getOrDefault(source, 0L);
+            check(produced > 0 && produced < all, source + ": " + produced + " audit events of " + all);
+            eq(produced, counter.auditBySource.get(source));
+            eq(seen.get(source), counter.auditBySource.get(source));
         }
     }
 
