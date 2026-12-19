@@ -80,3 +80,19 @@
     review covers it, not the test.
 - **`refundExpired` doesn't take the lock yet.** That's Problem 5 (PR 55), so a refund can
   still race a grab after this PR.
+
+## PR 51: Problem 2, the ledger is safe to credit from many threads
+
+- **`ConcurrentHashMap.merge`, not a `synchronized` method or a `LongAdder`.** It's atomic per
+  user, doesn't block credits to other users, and stays a one-line change. NOTES says why the
+  other two lost.
+- **`Long::sum` is a JDK method reference,** so no new lambda is written, and the PR stays at
+  2 functions: `credit` and its test.
+- **`total()` is unchanged.** On a `ConcurrentHashMap` it's weakly consistent while credits
+  are still arriving. `Main` only reads it after every tap and refund has finished, so it's
+  exact there.
+- **The test makes 5,000 concurrent credits to one user** through `GrabServer`, with
+  different envelopes so that PR 50's per-envelope lock doesn't serialize them.
+  - At 2,000 credits, the old ledger failed only 9 runs in 10, and `HashMap.merge` 8 in 10.
+  - At 5,000, both fail 20 runs in 20, the fix passes 20 in 20, and the whole suite still
+    runs in about 1 second.
