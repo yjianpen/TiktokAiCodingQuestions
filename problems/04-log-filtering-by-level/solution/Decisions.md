@@ -156,3 +156,27 @@ How each PR's decisions were made, and what they trade away.
 - **Simulation:** `./build.sh run --events 20000` showed `unaccounted total: 0` in 8 runs in 8,
   and 3 in 3 with `--console`.
 - **2 functions:** `AsyncDispatcher.shutdown` and the test.
+
+## PR 65: Problem 4, audit events pass every filter
+
+- **One rule, checked where each filter is.** `Logger.log` skips the level check and
+  `LogManager.dispatch` skips the runtime filters and appender thresholds when an event has the
+  `security` tag. The tag name is one constant, `LogManager.AUDIT_TAG`, so the three places
+  can't disagree.
+- **Every appender, the console included.** The task says thresholds must never drop an
+  audit event, so there's no per-appender opt-out. NOTES lists what that costs.
+- **Two existing tests changed, because the policy changed what they should check.**
+  - `--console-level` test: console lines must be WARN or above, *or NOTICE*. All of waf's NOTICE
+    events are tagged `security`, and the default console pattern doesn't print tags, so the
+    level is how the test tells them apart.
+  - Runtime filters test: once `dns` is muted, its delivered events must be tagged `security`.
+    Before, muted `dns` let nothing through.
+- **The new test** sets all four filters at once: logger level FATAL, appender threshold FATAL,
+  `dns` muted, only `page`. Then it logs 6 events: a TRACE security event from the muted
+  source, which nothing may drop; a FATAL `page` event from waf, which passes everything; and 4
+  events with no `security` tag, each dropped by exactly one filter. The first two must arrive
+  and the other 4 must be counted as filtered.
+  - It fails the code before this PR, and catches each bypass left out (level, filters,
+    thresholds), and "any tag bypasses" in either `Logger.log` or `dispatch`.
+- **5 functions** (you allowed this): `Logger.log`, `LogManager.dispatch`, the new test, and
+  the 2 updated tests.

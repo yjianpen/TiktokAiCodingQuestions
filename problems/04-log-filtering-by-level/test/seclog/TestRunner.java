@@ -33,6 +33,7 @@ public final class TestRunner {
         TESTS.put("--console-level limits only the console", TestRunner::consoleLevelLimitsOnlyTheConsole);
         TESTS.put("filters change while producers log", TestRunner::filtersChangeWhileProducersLog);
         TESTS.put("close delivers everything still queued", TestRunner::closeDeliversEverythingQueued);
+        TESTS.put("audit events pass levels, thresholds and filters", TestRunner::auditEventsPassEveryFilter);
     }
 
     public static void main(String[] args) {
@@ -194,7 +195,9 @@ public final class TestRunner {
             String[] cols = line.split("\\s+");
             if (cols[0].endsWith("Z") && cols[0].contains("T")) {  // a console line starts with its timestamp
                 consoleLines++;
-                check(Level.parse(cols[1]).isAtLeast(Level.WARN), "the console printed " + line);
+                // waf's NOTICE events are all tagged security: audit records pass any threshold (Problem 4).
+                Level lvl = Level.parse(cols[1]);
+                check(lvl.isAtLeast(Level.WARN) || lvl == Level.NOTICE, "the console printed " + line);
             }
         }
         check(consoleLines > 0, "the console printed nothing");
@@ -235,8 +238,8 @@ public final class TestRunner {
                 t.join();
             }
 
-            for (LogEvent e : dns.snapshot()) {  // muted, then allowed back if tagged security
-                check(e.seq() <= changedAt[0] || (e.seq() > changedAt[1] && e.hasTag("security")),
+            for (LogEvent e : dns.snapshot()) {  // muted, then only security: audit events pass both (Problem 4)
+                check(e.seq() <= changedAt[0] || e.hasTag("security"),
                         "dns event " + e.seq() + " got through the filters");
             }
             for (LogEvent e : waf.snapshot()) {
@@ -277,6 +280,31 @@ public final class TestRunner {
         eq(0L, m.stats().get("dropped_queue_full"));
         eq((long) n, m.stats().get("delivered"));
         eq((long) n, counter.bySource().get("edr"));
+    }
+
+    /**
+     * Problem 4: events tagged security are audit records. A logger level, an appender threshold
+     * and both runtime filters would each drop these events, but none may drop an audit event.
+     */
+    static void auditEventsPassEveryFilter() throws Exception {
+        try (LogManager m = new LogManager(1024, FIXED)) {
+            m.configure("root=FATAL");
+            MemoryAppender mem = new MemoryAppender("mem");
+            m.root().addAppender(mem);
+            m.setAppenderLevel("mem", Level.FATAL);
+            m.setFilters(Set.of("dns"), "page");
+            Logger dns = m.getLogger("dns");
+            Logger waf = m.getLogger("waf");
+            dns.log(Level.TRACE, "dns", "query to newly registered domain", Set.of("security"), Map.of());
+            dns.log(Level.ERROR, "dns", "resolver down", Set.of("page"), Map.of());     // below the level
+            dns.log(Level.FATAL, "dns", "resolver gone", Set.of("page"), Map.of());     // muted source
+            waf.log(Level.FATAL, "waf", "worker restarted", Set.of(), Map.of());        // not tagged page
+            waf.log(Level.DEBUG, "waf", "cache miss", Set.of("page"), Map.of());        // below the level
+            waf.log(Level.FATAL, "waf", "worker crashed", Set.of("page"), Map.of());
+            awaitSize(mem, 2);
+            eq(List.of("query to newly registered domain", "worker crashed"), mem.snapshot().stream().map(LogEvent::message).toList());
+            eq(Map.of("dns", 2L, "waf", 2L), m.filteredBySource());  // only the security tag lets an event through
+        }
     }
 
     private static final List<Object> UNUSED = new ArrayList<>(List.of(new PrintStream(new ByteArrayOutputStream())));

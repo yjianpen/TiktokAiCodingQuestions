@@ -56,7 +56,7 @@ public final class Logger {
     }
 
     public void log(Level lvl, String source, String message, Set<String> tags, Map<String, String> fields) {
-        if (!isEnabled(lvl)) {
+        if (!isEnabled(lvl) && !tags.contains(LogManager.AUDIT_TAG)) {
             manager.recordFiltered(source);
             return;
         }
