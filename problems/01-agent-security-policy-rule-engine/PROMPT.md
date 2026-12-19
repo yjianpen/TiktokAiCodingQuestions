@@ -78,7 +78,10 @@ Each condition is `{"arg": name, "op": op, "value": value}` and checks
 
 **Reject bad policies.** `PolicyEngine(policy)` must raise `PolicyError` if:
 
-- a rule has no `"id"` or `"tool"`, or two rules share an `"id"`
+- the policy is not a dict, its `"rules"` is not a list, a rule is not a
+  dict, or a rule's `"when"` is not a list
+- a rule has no `"id"` or `"tool"`, or one that is not a string, or two
+  rules share an `"id"`
 - an effect, including `"default"`, is not `allow`, `ask` or `deny`
 - a condition's `op` is unknown, or it has no `"arg"` or `"value"`
 - a `regex` value does not compile, or an `in` value is not a list
