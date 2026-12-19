@@ -227,3 +227,23 @@ How each PR's decisions were made, and what they trade away.
     stalls or logs, which is another class with methods, over the function budget.
   - It passed 20 runs in 20 with 4 suites running at once. The suite takes about 3 seconds.
 - **2 functions:** `AsyncDispatcher.submit` and the test.
+
+## PR 68: Problem 4, audit counts in the summary
+
+- **Two columns, `audit` and `audit lost`,** rather than audit produced and audit delivered. The
+  number that matters is the loss, and it should always be 0, so it's printed directly. Its
+  total gets its own line, next to `unaccounted total`.
+- **Lost = produced − delivered, per source,** from the two counters of PR 66. It doesn't
+  subtract filtered events: audit events can't be filtered any more, so any gap is a loss.
+- **The test calls `Main.printSummary` directly** after running the 4 generators on the test
+  thread, then checks each source's printed `audit` and `audit lost`, and the total, against the
+  counters.
+  - The counters are global to the JVM, and earlier tests have added to them, so the printed
+    loss in this test isn't 0 (only this test's own events reach its counter). The test
+    compares the printed numbers with the counters instead of expecting 0. The real check that
+    nothing is lost is PR 67's test, and a real run prints `audit lost total: 0`.
+  - It catches the `audit` column showing delivered events, the loss computed from all
+    delivered events, the total never added up, swapped columns, and every row showing auth.
+    Some of these are caught only because earlier tests made the counters differ: if this test
+    ran alone, produced would equal delivered, and "the `audit` column shows delivered" would pass.
+- **2 functions:** `Main.printSummary` and the test.

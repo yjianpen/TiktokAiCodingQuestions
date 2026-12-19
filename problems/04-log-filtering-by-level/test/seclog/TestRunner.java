@@ -36,6 +36,7 @@ public final class TestRunner {
         TESTS.put("audit events pass levels, thresholds and filters", TestRunner::auditEventsPassEveryFilter);
         TESTS.put("audit events are counted per source", TestRunner::auditEventsAreCountedPerSource);
         TESTS.put("a full queue drops no audit event", TestRunner::fullQueueDropsNoAuditEvent);
+        TESTS.put("the summary prints audit counts per source", TestRunner::summaryPrintsAuditCounts);
     }
 
     public static void main(String[] args) {
@@ -378,6 +379,49 @@ public final class TestRunner {
             long produced = EventGenerator.PRODUCED_AUDIT.get(source) - before.getOrDefault(source, 0L);
             eq(source + "=" + produced, source + "=" + counter.auditBySource.get(source));
         }
+    }
+
+    /**
+     * Problem 4: the summary shows, per source, how many audit events were produced and how many
+     * of them never arrived. The counters are global to the JVM, so this compares the printed
+     * numbers with the counters rather than expecting zero.
+     */
+    static void summaryPrintsAuditCounts() throws Exception {
+        LogManager m = new LogManager(1 << 16, FIXED);
+        CountingAppender counter = new CountingAppender();
+        m.root().addAppender(counter);
+        long seed = 3;
+        for (String source : List.of("auth", "waf", "edr", "dns")) {
+            new EventGenerator(source, 1_000, seed++, m).run();
+        }
+        m.close();
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        PrintStream stdout = System.out;
+        System.setOut(new PrintStream(captured, true));
+        try {
+            Main.printSummary(m, counter);
+        } finally {
+            System.setOut(stdout);
+        }
+        String out = captured.toString();
+        check(out.contains("unaccounted  audit  audit lost"), "no audit columns in\n" + out);
+        Map<String, String[]> rows = new java.util.HashMap<>();
+        String lostLine = "";
+        for (String line : out.split("\\R")) {
+            String[] cols = line.trim().split("\\s+");
+            rows.put(cols[0], cols);
+            lostLine = line.startsWith("audit lost total: ") ? line : lostLine;
+        }
+        long lostTotal = 0;
+        for (String source : List.of("auth", "waf", "edr", "dns")) {
+            String[] cols = rows.get(source);
+            long audit = EventGenerator.PRODUCED_AUDIT.get(source);
+            long lost = audit - counter.auditBySource.get(source);
+            check(counter.auditBySource.get(source) > 0, source + " delivered no audit events");
+            eq(source + " audit=" + audit + " lost=" + lost, source + " audit=" + cols[5] + " lost=" + cols[6]);
+            lostTotal += lost;
+        }
+        eq("audit lost total: " + lostTotal, lostLine);
     }
 
     private static final List<Object> UNUSED = new ArrayList<>(List.of(new PrintStream(new ByteArrayOutputStream())));

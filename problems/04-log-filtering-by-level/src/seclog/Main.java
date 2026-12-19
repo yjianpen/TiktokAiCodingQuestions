@@ -69,18 +69,23 @@ public final class Main {
         Map<String, Long> produced = EventGenerator.producedSnapshot();
         Map<String, Long> delivered = counter.bySource();
         Map<String, Long> filtered = manager.filteredBySource();
-        System.out.println("source   produced  filtered  delivered  unaccounted");
+        System.out.println("source   produced  filtered  delivered  unaccounted  audit  audit lost");
         long totalMissing = 0;
+        long totalAuditLost = 0;
         for (String s : produced.keySet()) {
             long p = produced.get(s);
             long f = filtered.getOrDefault(s, 0L);
             long d = delivered.getOrDefault(s, 0L);
             long missing = p - f - d;
             totalMissing += missing;
-            System.out.printf("%-8s %8d  %8d  %9d  %11d%n", s, p, f, d, missing);
+            long audit = EventGenerator.PRODUCED_AUDIT.getOrDefault(s, 0L);  // Problem 4: must all arrive
+            long auditLost = audit - counter.auditBySource.getOrDefault(s, 0L);
+            totalAuditLost += auditLost;
+            System.out.printf("%-8s %8d  %8d  %9d  %11d  %5d  %10d%n", s, p, f, d, missing, audit, auditLost);
         }
         System.out.println("by level: " + counter.byLevel());
         System.out.println("pipeline: " + manager.stats());
         System.out.println("unaccounted total: " + totalMissing);
+        System.out.println("audit lost total: " + totalAuditLost);
     }
 }
