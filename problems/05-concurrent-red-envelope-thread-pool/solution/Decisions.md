@@ -56,3 +56,27 @@
   `## Problem N:` without breaking the check.
 - **JDK classes are named without `()`** (`ThreadPoolExecutor`, `FutureTask`), so the
   test doesn't look for them in `src/`.
+
+## PR 50: Problem 1, grab checks and takes a share in one step
+
+- **A lock per envelope (`synchronized (env)`), not one for the service.** Taps on different
+  envelopes never wait for each other. NOTES compares compare-and-set and splitting the
+  shares in advance; this design was chosen because it's the easiest to read.
+- **The risk call runs before the lock.** Holding a lock across a remote call would make
+  every tap on that envelope wait for it. A global lock around it was 8 times slower in the
+  simulation: 3.39 s instead of 0.44 s for 300 envelopes. The cost: taps to sold-out
+  envelopes now pay for the risk call too. A pre-check before it would save that, but it
+  would repeat all three checks, so it's left out for readability.
+- **The ledger credit runs after the lock is released.** The share is already reserved, so
+  the block stays short. `Ledger` itself isn't thread-safe until PR 51, which is why `drift`
+  is still non-zero after this PR.
+- **The test is high-contention, not slow:** 200 envelopes of 3 shares, 20 users
+  double-tapping each, on 16 threads with no risk latency. A first version, with one
+  envelope and a 1 ms risk check, caught the old code but missed checks placed between the
+  risk call and the lock.
+  - The old code failed it 10 of 10 times; checks outside the lock also failed 10 of 10.
+  - It **doesn't catch** only the "already grabbed?" check moved outside the lock (0 of
+    10): that gap is a few hundred nanoseconds and the threads rarely land in it. Code
+    review covers it, not the test.
+- **`refundExpired` doesn't take the lock yet.** That's Problem 5 (PR 55), so a refund can
+  still race a grab after this PR.

@@ -43,20 +43,25 @@ public final class EnvelopeService {
         if (env == null) {
             return GrabResult.of(GrabResult.Status.NOT_FOUND);
         }
-        if (env.refunded) {
-            return GrabResult.of(GrabResult.Status.EXPIRED);
-        }
-        if (env.grabbedBy.contains(userId)) {
-            return GrabResult.of(GrabResult.Status.ALREADY_GRABBED);
-        }
-        if (env.remainingCount <= 0) {
-            return GrabResult.of(GrabResult.Status.SOLD_OUT);
-        }
+        // A remote call: made before taking the envelope's lock, so no grab ever waits on
+        // another user's risk check.
         risk.check(userId);
-        long share = splitter.nextShare(env.remainingFen, env.remainingCount);
-        env.remainingFen -= share;
-        env.remainingCount--;
-        env.grabbedBy.add(userId);
+        long share;
+        synchronized (env) {  // check and take a share in one step, per envelope
+            if (env.refunded) {
+                return GrabResult.of(GrabResult.Status.EXPIRED);
+            }
+            if (env.grabbedBy.contains(userId)) {
+                return GrabResult.of(GrabResult.Status.ALREADY_GRABBED);
+            }
+            if (env.remainingCount <= 0) {
+                return GrabResult.of(GrabResult.Status.SOLD_OUT);
+            }
+            share = splitter.nextShare(env.remainingFen, env.remainingCount);
+            env.remainingFen -= share;
+            env.remainingCount--;
+            env.grabbedBy.add(userId);
+        }
         ledger.credit(userId, share);
         return GrabResult.ok(share);
     }
