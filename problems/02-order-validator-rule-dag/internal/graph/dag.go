@@ -121,6 +121,52 @@ func (g *DAG) TopoLevels() ([][]string, error) {
 	return levels, nil
 }
 
+// FindCycle returns one cycle as a path along the edges that starts and ends at the same
+// node, beginning with its alphabetically first node, such as [a b a]; nil if there is
+// none. Every node TopoLevels leaves out has a prerequisite that was also left out, so
+// walking back through those from any of them must reach a node twice: that loop is a
+// cycle. O(V+E), with no recursion.
+func (g *DAG) FindCycle() []string {
+	levels, err := g.TopoLevels()
+	if err == nil {
+		return nil
+	}
+	left := make(map[string]bool, len(g.nodes))
+	for id := range g.nodes {
+		left[id] = true
+	}
+	for _, level := range levels {
+		for _, id := range level {
+			delete(left, id)
+		}
+	}
+	at, seen, walk := sortedKeys(left)[0], map[string]int{}, []string{}
+	for {
+		if i, ok := seen[at]; ok {
+			walk = walk[i:] // the loop, backwards: each node is a dependent of the next
+			break
+		}
+		seen[at], walk = len(walk), append(walk, at)
+		for _, p := range g.Prereqs(at) {
+			if left[p] {
+				at = p
+				break
+			}
+		}
+	}
+	first := 0
+	for i := range walk {
+		if walk[i] < walk[first] {
+			first = i
+		}
+	}
+	cycle := make([]string, 0, len(walk)+1)
+	for i := 0; i <= len(walk); i++ { // forwards from the first node, back to it
+		cycle = append(cycle, walk[(first-i+len(walk))%len(walk)])
+	}
+	return cycle
+}
+
 func sortedKeys(m map[string]bool) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

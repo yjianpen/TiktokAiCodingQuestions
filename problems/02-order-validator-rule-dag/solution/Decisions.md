@@ -73,3 +73,18 @@ How each PR's choices were made, and what they cost. Newest last.
   a rule with two missing prerequisites takes two rounds.
 - **`Validate`'s branch for graph nodes with no rule stays.** It can't be reached now, but removing
   it would touch a third function in this PR.
+
+## PR 39: Task 3, `DAG.FindCycle`
+
+- **Reuse `TopoLevels`, then walk back through what it left out.** Every left-over node has a
+  left-over prerequisite, so the walk must repeat a node, and the repeat is a cycle. The other
+  option was a three-colour DFS. Both are O(V+E); this one needs no recursion and no helper,
+  so a deep graph can't overflow the stack and the PR stays within its function limit. The
+  cost: it reads less like the textbook DFS.
+- **Return one cycle, not all of them.** One is enough to reject a rule set and to name the rules
+  to fix; listing every cycle is a harder problem. The cost: fixing one cycle can reveal another.
+- **A closed path in edge order, starting at the alphabetically first node.** `[a b a]` reads as
+  "a runs before b, which runs before a", and the same graph always gives the same message,
+  whatever order map iteration takes. The cost: a rotation step after the walk.
+- **Only prerequisites that were left out are followed.** A prerequisite that `TopoLevels` did
+  place can't be on a cycle; following one would stop the walk at a node with no way back.
