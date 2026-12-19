@@ -9,6 +9,7 @@ from .conditions import holds
 from .matching import tool_matches
 from .models import Decision, ToolCall
 from .precedence import resolve
+from .validate import validate_policy
 
 # What a condition's result must be to count as holding, by the rule's effect. holds gives
 # None ("unknown") for a path it can't resolve: fail closed, so unknown can make a deny or
@@ -21,6 +22,10 @@ class PolicyEngine:
     """Decides allow, ask or deny for each tool call, using one policy."""
 
     policy: dict[str, Any]
+
+    def __post_init__(self) -> None:
+        """Stage 3: reject a bad policy when the engine is built, not on some later call."""
+        validate_policy(self.policy)
 
     def evaluate(self, call: ToolCall) -> Decision:
         """Settle the rules that match the call, in policy order.
