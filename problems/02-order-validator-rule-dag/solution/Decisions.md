@@ -155,3 +155,25 @@ How each PR's choices were made, and what they cost. Newest last.
 - **Plain `go test` is no longer run separately.** `-race` runs the same tests, with checks on
   top. The race detector can only report races that actually happen during a run; the
   20-rule test from PR 42 makes sure one would.
+
+## PR 44: Task 4, a panicking rule gives ERROR instead of crashing
+
+- **The `recover` moves into the goroutine that calls `Check`.** `recover` only stops a panic
+  in its own goroutine, so the old one in `run` never fired, and a panic in `Check` killed the
+  process. Another option was to recover in `Validate`'s per-rule goroutine. That's the wrong
+  goroutine too, because `Check` runs one level deeper.
+- **The panic is sent on `done` as an ERROR result** carrying `panic: <value>`, so `Validate`
+  treats it like any other ERROR: its dependents are SKIPPED. Recovering without sending
+  would make `run` wait for the timeout and report "timed out", which hides the cause.
+- **`done` keeps its buffer of 1.** Exactly one send happens, either `Check`'s result or the
+  panic's ERROR. If `run` has already given up on the timeout, that send doesn't block, so the
+  goroutine still exits.
+- **`run` drops its named result.** Nothing in `run` writes it from a deferred function any
+  more.
+- **The test calls `run` directly, with a nil order.** `QuantityRule.Check` panics on
+  `o.Items`, so no new rule type, and no extra `Check` method, is needed. `Validate` can't
+  take a nil order, because its report reads `o.ID`. The cost: the test doesn't show
+  dependents being SKIPPED. That follows from ERROR going through the same path as before.
+- **4 functions** (`run`, its goroutine closure, the deferred `recover` closure moved into
+  that goroutine, and the test), one more than planned, with the user's permission: `recover`
+  only works from a deferred function.

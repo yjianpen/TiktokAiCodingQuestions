@@ -192,18 +192,21 @@ func blockingPrereq(prereqs []string, results map[string]rules.Result) string {
 }
 
 // run executes one rule with a timeout and turns panics into ERROR results.
-func (v *Validator) run(ctx context.Context, r rules.Rule, o *order.Order) (res rules.Result) {
+// The recover sits in the goroutine that calls Check: recover only stops a panic in its own goroutine.
+func (v *Validator) run(ctx context.Context, r rules.Rule, o *order.Order) rules.Result {
 	ctx, cancel := context.WithTimeout(ctx, v.RuleTimeout)
 	defer cancel()
-	defer func() {
-		if p := recover(); p != nil {
-			res = rules.Result{RuleID: r.ID(), Status: rules.Error, Messages: []string{fmt.Sprint("panic: ", p)}}
-		}
+	done := make(chan rules.Result, 1) // one send: Check's result or the panic's ERROR
+	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				done <- rules.Result{RuleID: r.ID(), Status: rules.Error, Messages: []string{fmt.Sprint("panic: ", p)}}
+			}
+		}()
+		done <- r.Check(ctx, o)
 	}()
-	done := make(chan rules.Result, 1)
-	go func() { done <- r.Check(ctx, o) }()
 	select {
-	case res = <-done:
+	case res := <-done:
 		return res
 	case <-ctx.Done():
 		return rules.Result{RuleID: r.ID(), Status: rules.Error, Messages: []string{"timed out"}}
