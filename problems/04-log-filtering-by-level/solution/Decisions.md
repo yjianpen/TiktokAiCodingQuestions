@@ -123,3 +123,36 @@ How each PR's decisions were made, and what they trade away.
   - It **doesn't catch** reading the `volatile` field twice instead of once: that race needs
     a change to land between two reads a few nanoseconds apart. Code review covers it.
 - **3 functions** (`setFilters`, `dispatch` and the test), as you allowed for this PR.
+
+## PR 64: Problem 3, shutdown delivers the queue
+
+- **No interrupt.** The worker waits in `poll` with a 50 ms timeout, so it notices
+  `running = false` quickly without one. An interrupt could also land inside an appender and
+  break the event it was writing (an interrupted `FileChannel` closes, for example).
+- **The backlog is delivered on the closing thread, after the worker has exited.** The other
+  choice was to let the worker drain the queue before exiting (`while (running || !queue.isEmpty())`).
+  That's arguably cleaner, but it changes `loop` as well as `shutdown`, which would be 3
+  functions with the test. Delivering on the closing thread keeps appenders single-threaded
+  as long as it only starts once the worker is gone, which `worker.isAlive()` checks.
+- **One limit of 2 seconds for the whole shutdown,** not one per step, so `close()` has a
+  known upper bound (except for an appender that hangs on the closing thread; see NOTES).
+  The test's 50,000-event backlog is delivered well within it (nothing is dropped).
+- **Leftovers are counted in `dropped_queue_full`,** not a new counter. A new stat would mean
+  changing `LogManager.stats` too. The name is now slightly wrong (it also counts events dropped
+  at shutdown); this is noted in the javadoc.
+- **Known gap:** a producer that passes `submit`'s `running` check just before shutdown starts
+  can still enqueue after the drain. `Main` waits for every producer before `close()`, so it
+  can't happen there. Closing that gap needs a lock or a counter shared with `submit`.
+- **The test** fills a 50,000-slot queue through a console appender writing to memory, so the
+  worker falls behind, then calls `close()`. Everything must be delivered and nothing dropped.
+  It also checks that a backlog existed at close, so it can't pass by accident.
+  - The old code failed 10 runs in 10, delivering 294–1,571 of 50,000.
+  - It caught a join with no drain (2,089 delivered) and a drain that counts instead of
+    delivering (48,838 dropped).
+  - It doesn't catch: still interrupting the worker (the drain then delivers everything
+    anyway), delivering while the worker is still alive, or no time limit. Each of those needs
+    an appender that blocks, which is another class with methods, over this PR's function
+    budget.
+- **Simulation:** `./build.sh run --events 20000` showed `unaccounted total: 0` in 8 runs in 8,
+  and 3 in 3 with `--console`.
+- **2 functions:** `AsyncDispatcher.shutdown` and the test.
