@@ -145,6 +145,41 @@ def test_problem(args: list[str], root: Path = ROOT) -> int:
 COMMANDS["test"] = (test_problem, "run a problem's visible tests on your workspace")
 
 
+def grade_problem(args: list[str], root: Path = ROOT) -> int:
+    """`practice.py grade <problem>`: run the visible and hidden tests and time the attempt.
+
+    It prints passed/total for the visible tests and for tests/hidden/, and the minutes
+    since `start` (from .started) against the problem's time limit. Only the counts are
+    shown, not pytest's output: run `test` to see failures. The result is PASS, and the
+    exit 0, only when both sets have tests and all of them pass, within the time limit.
+    """
+    if len(args) != 1:
+        print("usage: python practice.py grade <problem>", file=sys.stderr)
+        return 2
+    folder, meta = find_problem(args[0], root / "problems")
+    workspace = root / "workspace" / folder.name
+    if not workspace.is_dir():
+        print(f"no workspace for {meta['id']} yet: run python practice.py start {meta['id']}",
+              file=sys.stderr)
+        return 1
+    visible = run_pytest(sorted((folder / "tests").glob("test_*.py")), "workspace", root)
+    hidden = run_pytest(sorted((folder / "tests" / "hidden").glob("test_*.py")), "workspace", root)
+    started = (workspace / ".started").read_text().strip() if (workspace / ".started").exists() else ""
+    minutes = int(time.time() - int(started)) // 60 if started.isdigit() else None
+    limit = meta["time_limit_minutes"]
+    on_time = minutes is not None and minutes <= limit
+    passed = all(total and done == total for done, total, _ in (visible, hidden)) and on_time
+    clock = "unknown (no start time in .started)" if minutes is None else f"{minutes} of {limit} minutes"
+    print(f"Grade for {meta['id']} ({meta['title']})\n"
+          f"  visible tests: {visible[0]}/{visible[1]}\n  hidden tests:  {hidden[0]}/{hidden[1]}\n"
+          f"  time:          {clock}{'' if on_time or minutes is None else ', over the limit'}\n"
+          f"Result: {'PASS' if passed else 'FAIL'}")
+    return 0 if passed else 1
+
+
+COMMANDS["grade"] = (grade_problem, "run visible and hidden tests on your workspace and time it")
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the command named by argv[0] (default: the command line) and return its exit code.
 
