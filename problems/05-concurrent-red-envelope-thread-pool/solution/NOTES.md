@@ -173,3 +173,22 @@ at are a thread dump (`jstack`) and log lines, which carry the thread name:
    ones, which `close()` cancels. Without the cancel, their futures would never complete and
    their callers would wait forever. If the thread calling `close()` is itself interrupted,
    it skips to this step and keeps its interrupt flag set.
+
+## Problem 5: refunds paid twice
+
+**Root cause:** `refundExpired` read `remainingFen`, credited it to the sender and set
+`refunded`, without the envelope's lock. `grab` checks `refunded` and takes a share inside
+`synchronized (env)`, but a lock only excludes code that takes the same lock. So a grab could
+pass "not refunded" and take its share from the same fen the sweeper was refunding: the
+sender and the friend were both paid. It's the same check-then-act race as Problem 1, between
+a different pair of threads.
+
+**Fix:** `refundExpired` takes the same per-envelope lock. Inside it, it re-checks `refunded`,
+takes `remainingFen`, sets it to 0 and sets `refunded`. A grab is now wholly before the refund
+(and the refund gets what's left after it) or wholly after (and gets `EXPIRED`). The ledger
+credit runs after the lock, as in `grab`, because the amount is already taken from the
+envelope.
+
+**Why `remainingFen` is set to 0:** the money has left the envelope, so the envelope should
+say so. Anything that reads it later, such as a report or a second sweeper, then sees 0
+instead of money that's already been refunded.

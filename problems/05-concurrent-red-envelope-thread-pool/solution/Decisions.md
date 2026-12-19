@@ -185,3 +185,27 @@
   - It caught each of 4 wrong versions: `shutdown` only (the old code), `shutdownNow` at
     once, waiting with no limit, and `shutdownNow` without cancelling the queue. The fix
     passed 10 runs in 10.
+
+## PR 56: Problem 5, a refund takes the envelope's lock
+
+- **The same per-envelope lock as `grab`,** not a new lock or an atomic flag. Every change to
+  an envelope's money now happens under one lock, so there's one rule to review. An
+  `AtomicBoolean` for `refunded` would stop two refunds, but not a grab that read the
+  remainder a moment earlier.
+- **The lock is held per envelope, and the sweep walks the map without one.** The sweep
+  never blocks every grab at once, only the one envelope it's refunding, for a few
+  instructions.
+- **The ledger credit runs after the lock is released,** as in `grab`.
+- **The test staggers expiry.** Envelope e expires once about 8e + 4 taps are handled, and
+  the test thread sweeps while the pool grabs, so each refund lands while its envelope's
+  grabs are in flight. For every envelope, what grabbers got plus what the sender got back
+  must equal its total.
+  - The old code fails 10 runs in 10 (about 17 of 1,000 envelopes wrong per run). Reading
+    the amount before taking the lock fails 10 in 10, and so does locking the service
+    instead of the envelope. The fix passes 10 in 10.
+  - The test has one sweeping thread, so it doesn't test two sweepers at once. Re-checking
+    `refunded` inside the lock covers that case, by the same argument as `grab`.
+- **`./build.sh run` didn't show this race after PR 53.** With the old refund code it read
+  CNY 0.00 unaccounted in 45 of 45 runs (seeds 1 to 15, `--expiry` 20, 50 and 80). Every
+  envelope there expires at the same moment, so the window is one instant per run. The test
+  is the evidence for this fix, not the simulation.

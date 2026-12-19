@@ -34,6 +34,7 @@ public final class TestRunner {
         TESTS.put("a full server answers BUSY at once", TestRunner::fullServerAnswersBusyAtOnce);
         TESTS.put("workers have names", TestRunner::workersHaveNames);
         TESTS.put("close finishes accepted taps, within a limit", TestRunner::closeFinishesAcceptedTapsWithinALimit);
+        TESTS.put("a refund and grabs of the same envelope pay each fen once", TestRunner::refundAndGrabsPayEachFenOnce);
     }
 
     public static void main(String[] args) {
@@ -286,5 +287,39 @@ public final class TestRunner {
         check(tookMs >= GrabServer.CLOSE_LIMIT_MS && tookMs < GrabServer.CLOSE_LIMIT_MS + 500,
                 "close() took " + tookMs + " ms, not its " + GrabServer.CLOSE_LIMIT_MS + " ms limit");
         check(queued.isCancelled(), "a queued tap was neither run nor cancelled");
+    }
+
+    static void refundAndGrabsPayEachFenOnce() throws Exception {
+        // 1,000 envelopes of 8 shares, 8 grabbers each, on 16 threads. Envelope e expires once
+        // about 8e + 4 taps are handled, so the sweep below refunds it while it is being grabbed.
+        Ledger ledger = new Ledger();
+        EnvelopeService svc = new EnvelopeService(ledger, new Splitter(7), new RiskCheck(20_000));
+        List<String> ids = new ArrayList<>();
+        List<Future<GrabResult>> taps = new ArrayList<>();
+        try (GrabServer server = new GrabServer(svc, 16)) {
+            for (int e = 0; e < 1000; e++) {
+                ids.add(svc.create("sender-" + e, 800 + e, 8, T0.plusMillis(8L * e + 4)));
+            }
+            for (int e = 0; e < 1000; e++) {
+                for (int u = 0; u < 8; u++) {
+                    taps.add(server.submit(ids.get(e), "user-" + u));
+                }
+            }
+            while (svc.grabsHandled() < taps.size()) {
+                svc.refundExpired(T0.plusMillis(svc.grabsHandled()));
+            }
+        }
+        svc.refundExpired(LATER);
+        long[] paid = new long[ids.size()];
+        for (int i = 0; i < taps.size(); i++) {
+            paid[i / 8] += taps.get(i).get().fen();
+        }
+        int wrong = 0;
+        for (int e = 0; e < ids.size(); e++) {
+            if (paid[e] + ledger.balance("sender-" + e) != 800 + e) {
+                wrong++;
+            }
+        }
+        eq(0, wrong);  // envelopes where grabbers plus the sender got more or less than the total
     }
 }
