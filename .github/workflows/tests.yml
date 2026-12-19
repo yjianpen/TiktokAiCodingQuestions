@@ -1,0 +1,39 @@
+# Runs on every push and pull request. Two promises are checked for every problem:
+# the reference solution passes all its tests, visible and hidden, and the starter
+# does not (otherwise there would be nothing to practise).
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]  # 3.11 is the oldest with tomllib
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Solution passes every test
+        env:
+          TARGET: solution
+        run: python -m pytest -q
+      - name: Starter fails each problem's tests
+        run: |
+          for problem in problems/*/; do
+            if TARGET=starter python -m pytest -q "$problem" > /dev/null; then
+              echo "::error::the starter of $problem passes all its tests"
+              exit 1
+            fi
+          done
+      - name: Practice CLI lists the problems
+        run: python practice.py list
