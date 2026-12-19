@@ -60,6 +60,19 @@ func (g *DAG) RemoveNode(id string) {
 	delete(g.in, id)
 }
 
+// RemoveNodeReconnect deletes a node like RemoveNode, but first links each of its
+// prerequisites to each of its dependents, so the order that ran through it survives.
+// Edges are sets, so a link that already exists is not added twice, and no cycle can
+// appear: each new edge p -> d stands in for the path p -> id -> d that was already there.
+func (g *DAG) RemoveNodeReconnect(id string) {
+	for pre := range g.in[id] {
+		for dep := range g.out[id] {
+			g.AddEdge(pre, dep)
+		}
+	}
+	g.RemoveNode(id)
+}
+
 // Has reports whether id is a node.
 func (g *DAG) Has(id string) bool { return g.nodes[id] }
 
