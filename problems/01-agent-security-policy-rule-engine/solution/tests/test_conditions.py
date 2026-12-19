@@ -1,11 +1,11 @@
-"""Unit tests for the solution's holds: the five condition operators."""
+"""Unit tests for the solution's holds: the six condition operators."""
 
 import pytest
 from policy_engine import PolicyError
 from policy_engine.conditions import OPERATORS, holds
 
 CASES = [
-    # op,       value,             args,                          holds?
+    # op,       value,             args,                          holds? (None = unknown)
     ("equals", "ls",              {"x": "ls"},                   True),
     ("equals", "ls",              {"x": "ls -la"},               False),
     ("equals", 3,                 {"x": 3},                      True),
@@ -23,6 +23,11 @@ CASES = [
     ("in",     ["GET", "HEAD"],   {"x": "GET"},                  True),
     ("in",     ["GET", "HEAD"],   {"x": "POST"},                 False),
     ("in",     ["GET", "HEAD"],   {},                            False),  # missing argument
+    ("path_under", "/workspace",  {"x": "/workspace/app.py"},    True),
+    ("path_under", "/workspace",  {"x": "/workspace/../etc/passwd"}, False),
+    ("path_under", "/workspace",  {"x": "app.py"},               None),   # relative: unknown
+    ("path_under", "/workspace",  {"x": 7},                      None),   # not a string: unknown
+    ("path_under", "/workspace",  {},                            False),  # missing argument
     ("matches", "ls",             {"x": "ls"},                   PolicyError),
 ]
 
