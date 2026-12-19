@@ -70,12 +70,21 @@ public final class EnvelopeService {
     public long refundExpired(Instant now) {
         long total = 0;
         for (RedEnvelope env : envelopes.values()) {
-            if (env.isExpired(now) && !env.refunded) {
-                if (env.remainingFen > 0) {
-                    ledger.credit(env.senderId, env.remainingFen);
-                    total += env.remainingFen;
+            if (!env.isExpired(now)) {
+                continue;
+            }
+            long refund;
+            synchronized (env) {  // the lock grab() takes: each grab is wholly before or after this
+                if (env.refunded) {
+                    continue;
                 }
+                refund = env.remainingFen;
+                env.remainingFen = 0;
                 env.refunded = true;
+            }
+            if (refund > 0) {
+                ledger.credit(env.senderId, refund);
+                total += refund;
             }
         }
         refundedFen.addAndGet(total);
