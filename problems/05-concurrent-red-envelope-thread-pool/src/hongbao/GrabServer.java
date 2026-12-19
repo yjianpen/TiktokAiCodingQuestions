@@ -7,6 +7,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Accepts grab requests and runs them on a worker pool, like the HTTP handler in front of
@@ -20,15 +21,21 @@ public final class GrabServer implements AutoCloseable {
      */
     static final int QUEUE_PER_THREAD = 500;
 
+    /** Worker threads are named {@code hongbao-grab-1}, {@code hongbao-grab-2}, and so on. */
+    static final String WORKER_NAME = "hongbao-grab-";
+
     private final EnvelopeService service;
     private final ExecutorService pool;
 
     public GrabServer(EnvelopeService service, int threads) {
         this.service = service;
+        AtomicInteger workers = new AtomicInteger();
         this.pool = new ThreadPoolExecutor(
                 threads, threads,                      // a fixed size: idle workers are cheap, new ones are not
                 0, TimeUnit.MILLISECONDS,              // never time out, since the size is fixed
                 new ArrayBlockingQueue<>(threads * QUEUE_PER_THREAD),  // bounded, so memory is too
+                // Named, so a thread dump or a log line during an incident says what each thread is.
+                task -> new Thread(task, WORKER_NAME + workers.incrementAndGet()),
                 new ThreadPoolExecutor.AbortPolicy()); // full: throw, and submit answers BUSY
     }
 

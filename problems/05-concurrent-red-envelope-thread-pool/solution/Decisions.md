@@ -140,3 +140,23 @@
   holds exactly 500.
 - **Thread names and a graceful `close()` are left for PR 54,** as planned, to keep this one
   small.
+
+## PR 54: Problem 4, named worker threads
+
+- **Split from the graceful `close()`.** The plan had both in one PR, with 3 functions.
+  Naming the threads also changes the constructor, which made 4, so `close()` and its test
+  are the next PR instead. Each PR stays within 3 functions.
+- **A lambda as the `ThreadFactory`,** with an `AtomicInteger` counter local to the
+  constructor. It's the smallest factory that numbers its threads. A named class would be one
+  more type for no gain.
+- **Numbers count per server, not per JVM.** Two servers would both have a `hongbao-grab-1`.
+  There's one server per process in production, and a counter per server keeps the names
+  predictable in tests.
+- **The threads stay non-daemon,** inherited from the creating thread. A daemon pool would
+  let the JVM exit with accepted taps half done. Stopping cleanly is `close()`'s job.
+- **The test finds the worker in a thread dump** (`Thread.getAllStackTraces()`), as you
+  would during an incident. While a tap is held 200 ms in the risk check, exactly one thread
+  has `RiskCheck` on its stack, and it must be `hongbao-grab-1`. It uses plain loops, not
+  lambdas, to stay within 3 functions.
+  - The default factory fails it (`pool-5-thread-1`), and so does a factory that leaves the
+    number off (`hongbao-grab-`). The fix passed 10 runs in 10.
