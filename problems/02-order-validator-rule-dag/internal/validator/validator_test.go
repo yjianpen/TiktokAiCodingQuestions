@@ -3,6 +3,7 @@ package validator
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"ordercheck/internal/money"
@@ -191,5 +192,15 @@ func TestValidateLevelWithoutRaces(t *testing.T) {
 		if !rep.Valid || len(rep.Results) != 21 {
 			t.Fatalf("run %d: valid = %v with %d results, want true with 21\n%s", run, rep.Valid, len(rep.Results), rep)
 		}
+	}
+}
+
+func TestRunTurnsPanicIntoError(t *testing.T) {
+	// A nil order makes QuantityRule.Check panic on o.Items. Before the fix this crashed the test binary.
+	rule := &rules.QuantityRule{Base: rules.Base{RuleID: "quantity"}}
+	got := New().run(context.Background(), rule, nil)
+	if got.RuleID != "quantity" || got.Status != rules.Error || len(got.Messages) != 1 ||
+		!strings.HasPrefix(got.Messages[0], "panic: runtime error: invalid memory address") {
+		t.Fatalf("run() = %+v, want an ERROR for quantity with the panic's message", got)
 	}
 }
