@@ -147,9 +147,13 @@ func (v *Validator) Validate(ctx context.Context, o *order.Order) (*Report, erro
 	}
 
 	results := make(map[string]rules.Result, len(v.rules))
+	// Only this goroutine reads or writes results. Each rule's goroutine writes its own slot
+	// of out, and the slots are copied into results once the whole level has finished.
 	for _, level := range levels {
 		var wg sync.WaitGroup
-		for _, id := range level {
+		out := make([]rules.Result, len(level))
+		var launched []int
+		for i, id := range level {
 			rule, ok := v.rules[id]
 			if !ok {
 				// Node exists only because another rule named it as a prerequisite.
@@ -160,12 +164,16 @@ func (v *Validator) Validate(ctx context.Context, o *order.Order) (*Report, erro
 				continue
 			}
 			wg.Add(1)
-			go func(r rules.Rule) {
+			launched = append(launched, i)
+			go func(slot *rules.Result, r rules.Rule) {
 				defer wg.Done()
-				results[r.ID()] = v.run(ctx, r, o)
-			}(rule)
+				*slot = v.run(ctx, r, o)
+			}(&out[i], rule)
 		}
 		wg.Wait()
+		for _, i := range launched {
+			results[level[i]] = out[i]
+		}
 	}
 
 	rep := newReport(o.ID, results)

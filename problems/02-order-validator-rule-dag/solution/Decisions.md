@@ -123,3 +123,23 @@ How each PR's choices were made, and what they cost. Newest last.
   `testdata/rules.json`.
 - **No reloading a live validator.** `Load` builds a new one. Swapping the rules of a running
   validator would need a replace-all method; nothing asks for it yet.
+
+## PR 42: Task 4, the data race in `Validate`
+
+- **Each rule's goroutine writes its own slot; only the caller touches the map.** The slots are
+  copied into `results` after `wg.Wait()`, so the map is never shared. The rules in a level
+  still run in parallel, as the incident requires.
+- **Slots over a mutex or a channel.** A mutex keeps the map shared, and every access, including
+  the read in `blockingPrereq`, must remember the lock. A channel is the idiomatic Go handoff and
+  needs no `WaitGroup`, but it keys results by the ID the rule returns unless (id, result)
+  pairs are sent, and receiving the wrong count blocks forever. Slots were chosen because they
+  read most plainly to someone new to Go. The cost: an index per rule and a `launched` list.
+- **Results are keyed by the caller's rule ID**, `level[i]`, as before (`r.ID()`), never by the
+  ID inside the result a rule returns.
+- **The test runs one level of 20 rules, 50 times.** On the old code it fails even without
+  `-race` (`fatal error: concurrent map writes`); with `-race` it reports the race. What it
+  can't show is that rules still run in parallel: that would need a rule type that blocks,
+  and so another function. Parallelism is kept by construction, since the `go` statement is
+  unchanged.
+- **3 functions** (`Validate`, its goroutine closure and the test), one over the limit, with the
+  user's permission.
