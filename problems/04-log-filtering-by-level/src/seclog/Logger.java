@@ -52,7 +52,7 @@ public final class Logger {
     }
 
     public boolean isEnabled(Level lvl) {
-        return lvl.compareTo(effectiveLevel()) >= 0;
+        return lvl.isAtLeast(effectiveLevel());
     }
 
     public void log(Level lvl, String source, String message, Set<String> tags, Map<String, String> fields) {

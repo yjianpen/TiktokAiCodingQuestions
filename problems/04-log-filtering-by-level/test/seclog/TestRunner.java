@@ -28,6 +28,7 @@ public final class TestRunner {
         TESTS.put("events below threshold are filtered", TestRunner::eventsBelowThresholdAreFiltered);
         TESTS.put("events reach ancestor appenders", TestRunner::eventsReachAncestorAppenders);
         TESTS.put("non-additive logger stops propagation", TestRunner::nonAdditiveStopsPropagation);
+        TESTS.put("levels compare by severity everywhere", TestRunner::levelsCompareBySeverityEverywhere);
     }
 
     public static void main(String[] args) {
@@ -128,6 +129,27 @@ public final class TestRunner {
             Thread.sleep(50);
             eq(0, rootMem.size());
         }
+    }
+
+    static void levelsCompareBySeverityEverywhere() {
+        try (LogManager m = new LogManager(1024, FIXED)) {
+            Logger l = m.getLogger("waf.rules");
+            for (Level threshold : Level.values()) {
+                m.configure("root=" + threshold);
+                for (Level lvl : Level.values()) {
+                    eq(lvl.severity() >= threshold.severity(), l.isEnabled(lvl));  // e.g. NOTICE < WARN
+                }
+            }
+        }
+        // compareTo, and so the summary's "by level" (a TreeMap), follow the declaration order.
+        CountingAppender counter = new CountingAppender();
+        Level[] all = Level.values();
+        for (int i = all.length - 1; i >= 0; i--) {
+            counter.append(LogEvent.builder().level(all[i]).source("waf").build());
+        }
+        List<Level> bySeverity = new ArrayList<>(List.of(all));
+        bySeverity.sort(java.util.Comparator.comparingInt(Level::severity));
+        eq(bySeverity, new ArrayList<>(counter.byLevel().keySet()));
     }
 
     // keep imports used

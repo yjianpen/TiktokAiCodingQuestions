@@ -65,3 +65,26 @@ walk would reach `root` and use its level. `root` always has one, INFO unless co
 so the chain always exists.
 
 The threshold is then compared in `Logger.isEnabled()`, which is where Problem 1 starts.
+
+## Problem 1: levels compare by severity
+
+**Root cause:** `Level` gives each level a severity, but NOTICE (350, between INFO and WARN)
+was added last, so it was declared after FATAL. Two places compared levels by declaration
+order instead of severity:
+- `Logger.isEnabled()` used `compareTo`, which compares enum declaration order. NOTICE
+  counted as the most severe level: with `root=WARN` every NOTICE got through, and with
+  `root=NOTICE` everything but NOTICE was filtered.
+- The summary's `by level` is a `TreeMap` keyed by `Level`, which also sorts by declaration
+  order, so it listed NOTICE after FATAL.
+
+`Level.isAtLeast()` was the one place that compared severities, and nothing called it.
+
+**Fix:**
+- NOTICE is declared between INFO and WARN, so declaration order is severity order and
+  every `compareTo`, sorted map and `EnumMap` agrees with the severities.
+- `Logger.isEnabled()` uses `Level.isAtLeast()`, so the threshold check doesn't depend on
+  declaration order at all, if a level is ever added in the wrong place again.
+
+**Either change alone would fix the threshold.** Reordering alone makes `compareTo` correct
+too, and the test passes with it. I did both: the order fixes every sorted view, and
+`isAtLeast` states the intent where the decision is made.
