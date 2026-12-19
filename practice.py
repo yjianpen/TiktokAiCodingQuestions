@@ -7,7 +7,10 @@ name) into a problem folder.
 
 from __future__ import annotations
 
+import os
+import re
 import shutil
+import subprocess
 import sys
 import time
 import tomllib
@@ -89,6 +92,28 @@ def start_problem(args: list[str], root: Path = ROOT) -> int:
 
 
 COMMANDS["start"] = (start_problem, "copy a problem's starter into workspace/ and start the clock")
+
+
+def run_pytest(paths: list[Path], target: str | None, root: Path = ROOT) -> tuple[int, int, str]:
+    """Run pytest on `paths` in a fresh process and return (passed, total, its output).
+
+    TARGET is set to `target` (starter, workspace or solution), or removed for None so
+    each problem's conftest picks its default. A fresh process means no copy of a
+    problem's package is already imported. total counts passed, failed and errored
+    tests (errors include files that fail to import); skipped tests don't count.
+    """
+    env = {key: value for key, value in os.environ.items() if key != "TARGET"}
+    if target:
+        env["TARGET"] = target
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", *map(str, paths)],
+        cwd=root, env=env, capture_output=True, text=True,
+    )
+    output = result.stdout + result.stderr
+    summary = output.strip().splitlines()[-1] if output.strip() else ""
+    counts = {word.rstrip("s"): int(n) for n, word in re.findall(r"(\d+) (passed|failed|errors?)\b", summary)}
+    passed = counts.get("passed", 0)
+    return passed, passed + counts.get("failed", 0) + counts.get("error", 0), output
 
 
 def main(argv: list[str] | None = None) -> int:
