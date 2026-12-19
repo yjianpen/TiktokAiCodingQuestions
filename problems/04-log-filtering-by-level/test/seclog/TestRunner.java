@@ -31,6 +31,7 @@ public final class TestRunner {
         TESTS.put("levels compare by severity everywhere", TestRunner::levelsCompareBySeverityEverywhere);
         TESTS.put("each appender has its own threshold", TestRunner::eachAppenderHasItsOwnThreshold);
         TESTS.put("--console-level limits only the console", TestRunner::consoleLevelLimitsOnlyTheConsole);
+        TESTS.put("filters change while producers log", TestRunner::filtersChangeWhileProducersLog);
     }
 
     public static void main(String[] args) {
@@ -197,6 +198,61 @@ public final class TestRunner {
         }
         check(consoleLines > 0, "the console printed nothing");
         check(captured.toString().contains("INFO="), "the counter should still see INFO");
+    }
+
+    static void filtersChangeWhileProducersLog() throws Exception {
+        Map<String, Long> before = EventGenerator.producedSnapshot();
+        try (LogManager m = new LogManager(1 << 20, FIXED)) {
+            m.configure("root=TRACE");  // every event is built and dispatched, so every source runs at one speed
+            CountingAppender counter = new CountingAppender();
+            MemoryAppender dns = new MemoryAppender("dns");
+            MemoryAppender waf = new MemoryAppender("waf");
+            m.root().addAppender(counter);
+            m.getLogger("dns").addAppender(dns);
+            m.getLogger("waf").addAppender(waf);
+            List<Thread> producers = new ArrayList<>();
+            long seed = 62;
+            for (String source : List.of("auth", "waf", "edr", "dns")) {
+                producers.add(new Thread(new EventGenerator(source, 100_000, seed++, m)));
+            }
+            producers.forEach(Thread::start);
+
+            long[] changedAt = new long[2];  // the last sequence number taken before each change
+            for (int phase = 0; phase < 2; phase++) {
+                while (m.stats().get("created") < 10_000L * (phase + 1)) {  // early: 380,000 events still to come
+                    Thread.sleep(1);
+                }
+                if (phase == 0) {
+                    m.setFilters(Set.of("dns"), null);  // mute dns
+                } else {
+                    m.setFilters(Set.of(), "security");  // only security events, from every source
+                }
+                changedAt[phase] = m.stats().get("created");
+                check(producers.get(3).isAlive(), "the producers finished before the filters changed");
+            }
+            for (Thread t : producers) {
+                t.join();
+            }
+
+            for (LogEvent e : dns.snapshot()) {  // muted, then allowed back if tagged security
+                check(e.seq() <= changedAt[0] || (e.seq() > changedAt[1] && e.hasTag("security")),
+                        "dns event " + e.seq() + " got through the filters");
+            }
+            for (LogEvent e : waf.snapshot()) {
+                check(e.seq() <= changedAt[1] || e.hasTag("security"), "untagged waf event " + e.seq() + " got through");
+            }
+            // Every event is still either filtered or delivered: none vanished in the change.
+            Map<String, Long> after = EventGenerator.producedSnapshot();
+            long deadline = System.currentTimeMillis() + 5000;
+            for (String source : List.of("auth", "waf", "edr", "dns")) {
+                long produced = after.get(source) - before.getOrDefault(source, 0L);
+                while (m.filteredBySource().getOrDefault(source, 0L) + counter.bySource().getOrDefault(source, 0L) < produced
+                        && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(5);
+                }
+                eq(produced, m.filteredBySource().getOrDefault(source, 0L) + counter.bySource().getOrDefault(source, 0L));
+            }
+        }
     }
 
     // keep imports used

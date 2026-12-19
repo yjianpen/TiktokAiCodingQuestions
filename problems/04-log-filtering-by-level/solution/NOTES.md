@@ -111,3 +111,30 @@ and above, while the summary still counts every event that passed the loggers.
 **Where the check runs:** on the producer thread, in `LogManager.dispatch()`. Events are
 dropped there for appenders that don't want them, before they reach the queue, and the
 single dispatcher thread does less work.
+
+## Problem 2: changing filters at runtime
+
+**API:** `LogManager.setFilters()`, given a set of muted sources and an optional tag:
+- `setFilters(Set.of("dns"), null)` mutes `dns`;
+- `setFilters(Set.of(), "security")` shows only events tagged `security`, from every source;
+- `setFilters(Set.of(), null)` clears both.
+
+Each call replaces the whole filter. A filtered event is counted as filtered for its source,
+so the summary still reconciles.
+
+**Why it's safe to call while all four producers are logging:**
+- **The filter is one immutable object** (a record holding an unmodifiable copy of the set),
+  so nobody can change it while a producer is reading it. Changing the filter means building
+  a new one.
+- **It's published through one `volatile` field.** A write to a `volatile` field is visible to
+  every thread that reads it afterwards, with everything that was built before the write. A
+  producer can never see a half-built filter.
+- **Each event reads the field once** in `LogManager.dispatch()`, then uses that local copy for
+  both checks. So an event is judged entirely by the old filter or entirely by the new one,
+  never by the new muted set and the old tag.
+- **No lock:** producers never wait for the analyst, or for each other. The hot path costs one
+  `volatile` read.
+
+**What "takes effect" means:** an event that read the old filter just before the change can
+still be delivered just after it. Every event that starts dispatching after `setFilters`
+returns sees the new filter. The test checks exactly that, using sequence numbers.

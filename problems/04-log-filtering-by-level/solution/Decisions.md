@@ -96,3 +96,30 @@ How each PR's decisions were made, and what they trade away.
   codebases build and pass their own suites, and `solution-02`'s fixed tests pass on one CPU
   (5 runs in 5). Races are found with `go test -race`, which this doesn't affect.
 - **0 functions** (a 5-line workflow change).
+## PR 63: Problem 2, filters change at runtime
+
+- **An immutable snapshot behind one `volatile` field, not a lock or two concurrent sets.**
+  Reads happen on every event, from 4 threads; writes happen when a person types a command.
+  So reads should be as cheap as possible, and a write can afford to build a new object. Two
+  separately updated fields (a concurrent set of muted sources and a `volatile` tag) would let
+  an event see the new mute with the old tag. A read-write lock would be correct, but makes
+  every event pay for it.
+- **One call replaces the whole filter,** rather than separate mute and unmute methods. It
+  keeps the API to one method and makes "what's in force now" a single value. The cost is that
+  the caller must pass the full filter each time.
+- **Checked in `dispatch`,** after the event is built, rather than in `Logger.log`. Checking in
+  `Logger.log` would skip building filtered events, but needs a 4th function. Filtered events
+  are rare enough at incident time that building them is cheap.
+- **The test runs 4 real `EventGenerator` threads** (100,000 events each, at TRACE so every
+  source runs at the same speed). While they run, it mutes `dns`, then switches to
+  `security` only, recording the sequence number at each change. Every delivered event must
+  fit the filter in force when it was numbered, and every source must still reconcile:
+  produced = filtered + delivered.
+  - The changes happen early (after 10,000 and 20,000 of 400,000 events), and the test fails
+    if the producers have already finished. With the changes at 30,000 and 60,000, 1 run in
+    the first 10 failed without saying why. After moving them earlier: 0 failures in 50
+    runs, 20 of them with 4 suites at once.
+  - It caught ignored filters, filtered events not counted, and the tag check inverted.
+  - It **doesn't catch** reading the `volatile` field twice instead of once: that race needs
+    a change to land between two reads a few nanoseconds apart. Code review covers it.
+- **3 functions** (`setFilters`, `dispatch` and the test), as you allowed for this PR.

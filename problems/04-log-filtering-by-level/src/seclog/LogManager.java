@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -21,6 +22,9 @@ public final class LogManager implements AutoCloseable {
     private final AtomicLong seq = new AtomicLong();
     private final ConcurrentHashMap<String, LongAdder> filtered = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Level> appenderLevels = new ConcurrentHashMap<>();
+    /** The on-call analyst's filters: one immutable snapshot, replaced whole by setFilters. */
+    private record Filters(Set<String> mutedSources, String onlyTag) {}
+    private volatile Filters filters = new Filters(Set.of(), null);
     private volatile boolean closed;
 
     public LogManager(int queueCapacity, Clock clock) {
@@ -88,7 +92,21 @@ public final class LogManager implements AutoCloseable {
         }
     }
 
+    /**
+     * Replaces the runtime filters, without a restart: events from a muted source, and events
+     * without {@code onlyTag} (when it isn't null), are counted as filtered and not delivered.
+     * {@code setFilters(Set.of(), null)} clears them. Safe to call while producers are logging.
+     */
+    public void setFilters(Set<String> mutedSources, String onlyTag) {
+        filters = new Filters(Set.copyOf(mutedSources), onlyTag);
+    }
+
     void dispatch(LogEvent event, List<Appender> targets) {
+        Filters f = filters;  // read once, so this event sees one whole filter: the old or the new
+        if (f.mutedSources().contains(event.source()) || (f.onlyTag() != null && !event.hasTag(f.onlyTag()))) {
+            recordFiltered(event.source());
+            return;
+        }
         List<Appender> wanted = new ArrayList<>(targets.size());
         for (Appender a : targets) {
             Level min = appenderLevels.get(a.name());
