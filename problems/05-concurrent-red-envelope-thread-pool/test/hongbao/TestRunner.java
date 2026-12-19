@@ -1,7 +1,10 @@
 package hongbao;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Future;
 
 /**
  * Minimal test harness (no JUnit, so it runs offline):
@@ -25,6 +28,7 @@ public final class TestRunner {
         TESTS.put("unknown envelope", TestRunner::unknownEnvelope);
         TESTS.put("expired envelope refunds the rest once", TestRunner::expiredEnvelopeRefundsOnce);
         TESTS.put("grab through the server", TestRunner::grabThroughServer);
+        TESTS.put("concurrent grabs never oversell", TestRunner::concurrentGrabsNeverOversell);
     }
 
     public static void main(String[] args) {
@@ -137,5 +141,31 @@ public final class TestRunner {
             eq(GrabResult.ok(500), r);
         }
         eq(500L, ledger.balance("alice"));
+    }
+
+    static void concurrentGrabsNeverOversell() throws Exception {
+        // 200 envelopes of 3 shares; 20 users double-tap every envelope, on 16 threads.
+        // No risk-check latency, so the threads collide on the same envelope constantly.
+        EnvelopeService svc = new EnvelopeService(new Ledger(), new Splitter(7), new RiskCheck(0));
+        List<String> ids = new ArrayList<>();
+        List<Future<GrabResult>> taps = new ArrayList<>();
+        try (GrabServer server = new GrabServer(svc, 16)) {
+            for (int e = 0; e < 200; e++) {
+                String id = svc.create("boss", 300, 3, LATER);
+                ids.add(id);
+                for (int i = 0; i < 40; i++) {
+                    taps.add(server.submit(id, "user-" + i / 2));  // a double tap: two requests in a row
+                }
+            }
+            for (Future<GrabResult> tap : taps) {
+                tap.get();
+            }
+        }
+        for (String id : ids) {
+            RedEnvelope env = svc.get(id);
+            eq(0, env.remainingCount());
+            eq(0L, env.remainingFen());
+            eq(3, env.grabbedBy.size());  // three different users, one share each
+        }
     }
 }
