@@ -1,17 +1,24 @@
 """Practice CLI for the problems in problems/: list, start, test and grade them.
 
-The commands arrive in later PRs. This file starts with find_problem, which every
-command uses to turn what you type ("01", "1" or part of a name) into a problem folder.
+Run `python practice.py help` for the commands. main() dispatches through COMMANDS, and
+each later PR adds one row; find_problem turns what you type ("01", "1" or part of a
+name) into a problem folder.
 """
 
 from __future__ import annotations
 
+import sys
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent
 PROBLEMS = ROOT / "problems"
+
+# Registry of commands: name -> (handler, one-line help). A handler takes the words after
+# the command name and returns the exit code. Each command PR adds its row here.
+COMMANDS: dict[str, tuple[Callable[[list[str]], int], str]] = {}
 
 
 def find_problem(query: str, problems_dir: Path = PROBLEMS) -> tuple[Path, dict[str, Any]]:
@@ -32,3 +39,33 @@ def find_problem(query: str, problems_dir: Path = PROBLEMS) -> tuple[Path, dict[
         names = ", ".join(f.name for f in matches or folders) or "none"
         raise LookupError(f"{found} {query!r}; choose one of: {names}")
     return matches[0], tomllib.loads((matches[0] / "problem.toml").read_text())
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the command named by argv[0] (default: the command line) and return its exit code.
+
+    "help", "-h" and "--help" print the commands and return 0; no command prints them to
+    stderr and returns 2, as does an unknown command. A LookupError from a command (such
+    as find_problem's "no problem matches") is printed as a message, not a traceback.
+    """
+    args = sys.argv[1:] if argv is None else argv
+    name = args[0] if args else None
+    if name in COMMANDS:
+        handler, _ = COMMANDS[name]
+        try:
+            return handler(args[1:])
+        except LookupError as error:
+            print(f"practice.py {name}: {error}", file=sys.stderr)
+            return 2
+    usage = "usage: python practice.py <command> [args]\n\ncommands:\n" + "".join(
+        f"  {command:<8} {text}\n" for command, (_, text) in COMMANDS.items()
+    )
+    if name in ("help", "-h", "--help"):
+        print(usage, end="")
+        return 0
+    print((f"unknown command {name!r}\n\n" if name else "") + usage, end="", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
