@@ -81,3 +81,26 @@ after the block, because the share is already reserved.
 
 The trade I chose: a lock per envelope is the simplest design that's correct, and the
 remaining risk, a very hot envelope, is the "hot envelope" follow-up question.
+
+## Problem 2: balances didn't add up
+
+**Root cause:** `Ledger.credit()` read a balance from a `HashMap`, added the share and wrote
+it back. Two workers crediting the same user both read the old balance, and one credit was
+lost. Workers also changed the map's structure from several threads at once, which a
+`HashMap` doesn't allow.
+
+**Fix:** a `ConcurrentHashMap` and `merge(userId, fen, Long::sum)`. On a
+`ConcurrentHashMap`, `merge` reads, adds and writes as one step for that key, and threads
+crediting different users don't block each other.
+
+**Why `HashMap.merge` alone wasn't enough:** it's one method call, but it isn't atomic on a
+`HashMap`. It still reads, then writes, with nothing stopping another thread in between, and
+the map itself isn't safe to change from two threads. Swapping in `HashMap.merge` lost
+credits in 20 of 20 test runs. In the simulation, it often threw
+`ConcurrentModificationException` instead, which is how this round's design found it.
+
+Other options weighed:
+- **`synchronized` on `credit`:** correct, but every credit in the service waits on one lock.
+- **A `LongAdder` per user:** faster for a few very hot wallets, but `total()` would no
+  longer be a sum taken in one step. A ledger needs exact totals more than it needs that
+  speed.

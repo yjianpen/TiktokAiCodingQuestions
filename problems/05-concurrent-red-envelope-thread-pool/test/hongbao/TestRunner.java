@@ -29,6 +29,7 @@ public final class TestRunner {
         TESTS.put("expired envelope refunds the rest once", TestRunner::expiredEnvelopeRefundsOnce);
         TESTS.put("grab through the server", TestRunner::grabThroughServer);
         TESTS.put("concurrent grabs never oversell", TestRunner::concurrentGrabsNeverOversell);
+        TESTS.put("concurrent credits all land", TestRunner::concurrentCreditsAllLand);
     }
 
     public static void main(String[] args) {
@@ -167,5 +168,23 @@ public final class TestRunner {
             eq(0L, env.remainingFen());
             eq(3, env.grabbedBy.size());  // three different users, one share each
         }
+    }
+
+    static void concurrentCreditsAllLand() throws Exception {
+        // alice grabs one share of each of 5,000 envelopes at once: 5,000 credits to one balance.
+        Ledger ledger = new Ledger();
+        EnvelopeService svc = new EnvelopeService(ledger, new Splitter(7), new RiskCheck(0));
+        List<Future<GrabResult>> taps = new ArrayList<>();
+        long paid = 0;
+        try (GrabServer server = new GrabServer(svc, 16)) {
+            for (int e = 0; e < 5000; e++) {
+                taps.add(server.submit(svc.create("boss", 500, 5, LATER), "alice"));
+            }
+            for (Future<GrabResult> tap : taps) {
+                paid += tap.get().fen();
+            }
+        }
+        eq(paid, ledger.balance("alice"));
+        eq(paid, ledger.total());
     }
 }
