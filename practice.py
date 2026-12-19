@@ -7,7 +7,9 @@ name) into a problem folder.
 
 from __future__ import annotations
 
+import shutil
 import sys
+import time
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -58,6 +60,35 @@ def list_problems(args: list[str], problems_dir: Path = PROBLEMS) -> int:
 
 
 COMMANDS["list"] = (list_problems, "list the problems")
+
+
+def start_problem(args: list[str], root: Path = ROOT) -> int:
+    """`practice.py start <problem>`: copy its starter into workspace/ and note the time.
+
+    The copy goes to workspace/<problem folder>/, which the problem's tests then use by
+    default. workspace/ is git-ignored, so your work stays out of commits. The start
+    time (seconds since the epoch) goes in .started there, for `grade` to time you.
+    It never overwrites a workspace that already exists.
+    """
+    if len(args) != 1:
+        print("usage: python practice.py start <problem>   (an id such as 01, or part of a name)",
+              file=sys.stderr)
+        return 2
+    folder, meta = find_problem(args[0], root / "problems")
+    workspace = root / "workspace" / folder.name
+    if workspace.exists():
+        print(f"{workspace} already exists: keep working there, or delete it to start over",
+              file=sys.stderr)
+        return 1
+    shutil.copytree(folder / "starter", workspace, ignore=shutil.ignore_patterns("__pycache__"))
+    (workspace / ".started").write_text(f"{time.time():.0f}\n")
+    print(f"Started {meta['id']} ({meta['title']}): {meta['time_limit_minutes']} minutes.\n"
+          f"Read {folder.relative_to(root) / 'PROMPT.md'}, write your code in "
+          f"{workspace.relative_to(root)}, then run: python practice.py test {meta['id']}")
+    return 0
+
+
+COMMANDS["start"] = (start_problem, "copy a problem's starter into workspace/ and start the clock")
 
 
 def main(argv: list[str] | None = None) -> int:
