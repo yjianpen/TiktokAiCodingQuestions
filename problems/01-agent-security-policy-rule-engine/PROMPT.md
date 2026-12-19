@@ -33,9 +33,11 @@ decision.rule_id  # "read-workspace"
 ```
 
 - `ToolCall(tool: str, args: dict)`: the call the agent wants to make.
-- `Decision(effect: str, rule_id: str | None)`: `effect` is `"allow"`,
-  `"ask"` or `"deny"`. `rule_id` is the rule that decided, or `None` when
-  the policy's default decided.
+- `Decision(effect: str, rule_id: str | int)`: `effect` is `"allow"`,
+  `"ask"` or `"deny"`. `rule_id` is the id of the rule that decided, or
+  `NO_MATCH` (the integer `-1`) when no rule matched and the policy's default
+  decided. Rule ids are strings, so `-1` can never be a rule's id.
+  `reserved_rule_ids.toml` explains it.
 - `PolicyError`: raised for an invalid policy (stage 3).
 - A policy is a plain dict, as it would arrive from a JSON file.
   `"default"` may be left out, in which case it is `"deny"`.
@@ -49,7 +51,7 @@ Rules in this stage have no `"when"`.
 - Several rules can match one call. The most restrictive effect wins:
   **deny > ask > allow**. If two matching rules have the same effect, the one
   listed first wins.
-- If no rule matches, return the policy's default with `rule_id=None`.
+- If no rule matches, return the policy's default with `rule_id=NO_MATCH` (`-1`).
 
 ## Stage 2: argument conditions
 

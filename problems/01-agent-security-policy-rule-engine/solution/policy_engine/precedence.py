@@ -13,7 +13,7 @@ def resolve(matching_rules: Iterable[dict[str, Any]], default: str) -> Decision:
 
     The most restrictive effect wins (deny > ask > allow), and between rules with the
     same effect the first one listed wins. With no matching rule, the default decides
-    and rule_id is None. It stops at the first deny, since no later rule can beat it:
+    and rule_id is NO_MATCH (-1). It stops at the first deny, since no later rule can beat it:
     pass a generator and the rules after that deny are never checked.
     """
     best = None
