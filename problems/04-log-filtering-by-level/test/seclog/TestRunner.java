@@ -30,6 +30,7 @@ public final class TestRunner {
         TESTS.put("non-additive logger stops propagation", TestRunner::nonAdditiveStopsPropagation);
         TESTS.put("levels compare by severity everywhere", TestRunner::levelsCompareBySeverityEverywhere);
         TESTS.put("each appender has its own threshold", TestRunner::eachAppenderHasItsOwnThreshold);
+        TESTS.put("--console-level limits only the console", TestRunner::consoleLevelLimitsOnlyTheConsole);
     }
 
     public static void main(String[] args) {
@@ -175,6 +176,27 @@ public final class TestRunner {
             l.info("waf", "after");
             awaitSize(console, 3);
         }
+    }
+
+    static void consoleLevelLimitsOnlyTheConsole() throws Exception {
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        PrintStream stdout = System.out;
+        System.setOut(new PrintStream(captured, true));
+        try {
+            Main.main(new String[] {"--events", "2000", "--sources", "waf", "--console-level", "warning"});
+        } finally {
+            System.setOut(stdout);
+        }
+        int consoleLines = 0;
+        for (String line : captured.toString().split("\n")) {
+            String[] cols = line.split("\\s+");
+            if (cols[0].endsWith("Z") && cols[0].contains("T")) {  // a console line starts with its timestamp
+                consoleLines++;
+                check(Level.parse(cols[1]).isAtLeast(Level.WARN), "the console printed " + line);
+            }
+        }
+        check(consoleLines > 0, "the console printed nothing");
+        check(captured.toString().contains("INFO="), "the counter should still see INFO");
     }
 
     // keep imports used

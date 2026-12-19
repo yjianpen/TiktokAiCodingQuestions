@@ -63,3 +63,21 @@ How each PR's decisions were made, and what they trade away.
     for everyone when one appender doesn't want it, and `null` stored instead of removed.
 - **3 functions** (`setAppenderLevel`, `dispatch` and the test), as you allowed for this PR.
 - **`--console-level` in `Main` is the next PR,** to keep this one small.
+
+## PR 61: Problem 1, `--console-level`
+
+- **`--console-level` implies `--console`.** Asking for a console threshold without a console
+  would do nothing, so it's simpler to treat the flag as "show the console, from this level".
+- **Parsed with `Level.parse`,** like `--levels`, so it's case-insensitive and accepts
+  `WARNING`. `Level.valueOf` would reject `warn`.
+- **No threshold is set when the flag is absent.** `setAppenderLevel("console", null)` removes
+  it, so the console prints everything that passes the loggers, as before.
+- **The test runs `Main.main` itself** and captures stdout: `--events 2000 --sources waf
+  --console-level warning`. Every console line must be WARN or above, there must be at least
+  one, and the summary's `by level` must still include INFO, proving the counter wasn't
+  limited too. Running `Main` end to end is the only way to test flag parsing without
+  splitting `main` into more functions.
+  - It caught the old `Main` (which rejects the flag and exits with code 2), a parsed flag
+    that's never applied, a threshold set on the counter instead of the console, and
+    `valueOf` instead of `parse`. The fix passed 10 runs in 10.
+- **2 functions:** `Main.main` and the test.
