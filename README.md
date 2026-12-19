@@ -13,6 +13,7 @@ visible tests while you work and hidden tests at the end.
 | 01 | Agent security policy rule engine | build | 60 min | 3 |
 | 02 | Order validator with dependent rules (DAG) | debug | 60 min | 7 |
 | 04 | Log filtering by level | debug | 45 min | 4 |
+| 05 | Red envelopes on a thread pool | debug | 45 min | 5 |
 
 ## Interview questions 02–05
 
@@ -25,14 +26,15 @@ These come from the TikTok / ByteDance AI coding interview compilation dated 202
 | 04 | [Log filtering by level in an existing codebase](problems/04-log-filtering-by-level/) | Auditing, observability, investigation and triage | First-hand report, company unconfirmed |
 | 05 | [Thread pools and concurrency: red envelopes](problems/05-concurrent-red-envelope-thread-pool/) | Backend services, runtime reliability | Confirmed ByteDance, second-hand; only the topic is known |
 
-02 and 04 come with an existing codebase that has planted bugs, plus a `TASKS.md` of timed tasks that starts with reading and summarizing the code. Their test suites pass at the start; the bugs show up when you run the programs or follow the tasks. 03 is a verbal discussion, and for 05 only the topic was reported, so both stay question-only.
+02, 04 and 05 come with an existing codebase that has planted bugs, plus a `TASKS.md` of timed tasks that starts with reading and summarizing the code. Their test suites pass at the start; the bugs show up when you run the programs or follow the tasks. For 05 only the topic was reported, so its codebase and tasks are simulated around it. 03 is a verbal discussion and stays question-only.
 
 | # | Codebase | Language | Size | Run, from the problem's folder |
 |---|---|---|---|---|
 | 02 | `ordercheck`: concurrent order validator | Go 1.22+ | ~900 lines | `go test ./...` |
 | 04 | `seclog`: multithreaded security logging pipeline | Java 17+ | ~800 lines | `./build.sh test` |
+| 05 | `hongbao`: red envelopes grabbed on a thread pool (simulated) | Java 17+ | ~400 lines | `./build.sh test` |
 
-Both use only the standard library and run offline. `python practice.py start 02` (or `04`) copies the codebase into `workspace/` and starts the clock. Then follow its `TASKS.md`; `python practice.py test 02` runs the codebase's own tests (`go test ./...` or `./build.sh test`) in your workspace.
+All three use only the standard library and run offline. `python practice.py start 02` (or `04`, `05`) copies the codebase into `workspace/` and starts the clock. Then follow its `TASKS.md`; `python practice.py test 02` runs the codebase's own tests (`go test ./...` or `./build.sh test`) in your workspace.
 
 ## Setup
 

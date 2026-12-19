@@ -1,0 +1,141 @@
+package hongbao;
+
+import java.time.Instant;
+import java.util.Map;
+
+/**
+ * Minimal test harness (no JUnit, so it runs offline):
+ *   ./build.sh test
+ * Add a test by writing a static void method and listing it in TESTS.
+ */
+public final class TestRunner {
+    interface Test { void run() throws Exception; }
+
+    private static final Instant T0 = Instant.parse("2027-02-06T00:00:00Z");  // Spring Festival eve
+    private static final Instant LATER = T0.plusSeconds(24 * 3600);
+
+    private static final Map<String, Test> TESTS = new java.util.LinkedHashMap<>();
+    static {
+        TESTS.put("money renders fen as yuan", TestRunner::moneyRendersYuan);
+        TESTS.put("shares add up to the total", TestRunner::sharesAddUpToTotal);
+        TESTS.put("last share takes the rest", TestRunner::lastShareTakesTheRest);
+        TESTS.put("grab pays the user", TestRunner::grabPaysTheUser);
+        TESTS.put("second tap by the same user is refused", TestRunner::secondTapRefused);
+        TESTS.put("envelope sells out", TestRunner::envelopeSellsOut);
+        TESTS.put("unknown envelope", TestRunner::unknownEnvelope);
+        TESTS.put("expired envelope refunds the rest once", TestRunner::expiredEnvelopeRefundsOnce);
+        TESTS.put("grab through the server", TestRunner::grabThroughServer);
+    }
+
+    public static void main(String[] args) {
+        int failed = 0;
+        for (Map.Entry<String, Test> t : TESTS.entrySet()) {
+            try {
+                t.getValue().run();
+                System.out.println("PASS  " + t.getKey());
+            } catch (Throwable e) {
+                failed++;
+                System.out.println("FAIL  " + t.getKey() + ": " + e);
+            }
+        }
+        System.out.println((TESTS.size() - failed) + "/" + TESTS.size() + " passed");
+        System.exit(failed == 0 ? 0 : 1);
+    }
+
+    // ---- helpers -------------------------------------------------------
+
+    static void check(boolean cond, String msg) {
+        if (!cond) throw new AssertionError(msg);
+    }
+
+    static void eq(Object want, Object got) {
+        if (!java.util.Objects.equals(want, got)) throw new AssertionError("want <" + want + "> got <" + got + ">");
+    }
+
+    static EnvelopeService service(Ledger ledger) {
+        return new EnvelopeService(ledger, new Splitter(7), new RiskCheck(0));
+    }
+
+    // ---- tests -----------------------------------------------------------
+
+    static void moneyRendersYuan() {
+        eq("CNY 1,234.56", Money.yuan(123456));
+        eq("CNY 0.05", Money.yuan(5));
+        eq("-CNY 0.05", Money.yuan(-5));
+    }
+
+    static void sharesAddUpToTotal() {
+        Splitter splitter = new Splitter(1);
+        long remaining = 10_000;  // CNY 100.00 for 10 people
+        long sum = 0;
+        for (int left = 10; left >= 1; left--) {
+            long share = splitter.nextShare(remaining, left);
+            check(share > 0, "share " + share + " is not positive");
+            sum += share;
+            remaining -= share;
+        }
+        eq(10_000L, sum);
+    }
+
+    static void lastShareTakesTheRest() {
+        eq(1234L, new Splitter(1).nextShare(1234, 1));
+    }
+
+    static void grabPaysTheUser() {
+        Ledger ledger = new Ledger();
+        EnvelopeService svc = service(ledger);
+        String id = svc.create("boss", 1000, 3, LATER);
+        GrabResult r = svc.grab(id, "alice");
+        eq(GrabResult.Status.OK, r.status());
+        eq(r.fen(), ledger.balance("alice"));
+        eq(2, svc.get(id).remainingCount());
+        eq(1000 - r.fen(), svc.get(id).remainingFen());
+    }
+
+    static void secondTapRefused() {
+        Ledger ledger = new Ledger();
+        EnvelopeService svc = service(ledger);
+        String id = svc.create("boss", 1000, 3, LATER);
+        long first = svc.grab(id, "alice").fen();
+        eq(GrabResult.Status.ALREADY_GRABBED, svc.grab(id, "alice").status());
+        eq(first, ledger.balance("alice"));
+    }
+
+    static void envelopeSellsOut() {
+        Ledger ledger = new Ledger();
+        EnvelopeService svc = service(ledger);
+        String id = svc.create("boss", 888, 2, LATER);
+        eq(GrabResult.Status.OK, svc.grab(id, "alice").status());
+        eq(GrabResult.Status.OK, svc.grab(id, "bob").status());
+        eq(GrabResult.Status.SOLD_OUT, svc.grab(id, "carol").status());
+        eq(888L, ledger.total());
+    }
+
+    static void unknownEnvelope() {
+        eq(GrabResult.Status.NOT_FOUND, service(new Ledger()).grab("E404", "alice").status());
+    }
+
+    static void expiredEnvelopeRefundsOnce() {
+        Ledger ledger = new Ledger();
+        EnvelopeService svc = service(ledger);
+        String id = svc.create("boss", 1000, 3, T0.plusSeconds(60));
+        long alice = svc.grab(id, "alice").fen();
+        eq(0L, svc.refundExpired(T0.plusSeconds(59)));
+        eq(1000 - alice, svc.refundExpired(T0.plusSeconds(60)));
+        eq(0L, svc.refundExpired(T0.plusSeconds(61)));
+        eq(1000 - alice, ledger.balance("boss"));
+        eq(GrabResult.Status.EXPIRED, svc.grab(id, "bob").status());
+        eq(1000L, ledger.total());
+    }
+
+    static void grabThroughServer() throws Exception {
+        Ledger ledger = new Ledger();
+        EnvelopeService svc = service(ledger);
+        String id = svc.create("boss", 500, 1, LATER);
+        try (GrabServer server = new GrabServer(svc, 2)) {
+            GrabResult r = server.submit(id, "alice").get();
+            eq(GrabResult.ok(500), r);
+        }
+        eq(500L, ledger.balance("alice"));
+    }
+}
