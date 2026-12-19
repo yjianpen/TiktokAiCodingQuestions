@@ -14,7 +14,7 @@ CASES = [
     ("glob needs a match",   "deny",   [("mcp", "mcp__*", "allow")],               "mcp_x",       Decision("deny")),
     ("case-sensitive",       "deny",   [("r", "shell", "allow")],                  "Shell",       Decision("deny")),
     ("no partial names",     "deny",   [("r", "read", "allow")],                   "read_file",   Decision("deny")),
-    ("no match: default",    "ask",    [("r", "shell", "deny")],                   "read_file",   Decision("ask")),
+    ("no match: default",    "ask",    [("r", "shell", "deny")],                   "read_file",   Decision("ask", -1)),
     ("default left out",     LEFT_OUT, [("r", "shell", "allow")],                  "http",        Decision("deny")),
     ("no rules",             "allow",  [],                                         "shell",       Decision("allow")),
     ("deny beats allow",     "allow",  [("a", "*", "allow"), ("d", "shell", "deny")],  "shell",    Decision("deny", "d")),

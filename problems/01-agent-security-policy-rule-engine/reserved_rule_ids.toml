@@ -1,0 +1,16 @@
+# Rule ids the engine itself puts in Decision.rule_id. They are integers, and a policy's
+# rule ids must be strings, so a policy can never use one of these by mistake.
+# Searching for a rule_id you got back and can't find in your policy? It is listed here.
+
+[[reserved]]
+id = -1
+name = "NO_MATCH"
+meaning = """
+No rule in the policy matched this tool call: no rule's "tool" matched the call's tool name,
+or every rule that did had a "when" condition that did not hold. So the policy's "default"
+effect decided ("deny" if the policy leaves the default out).
+
+To find out why a rule you expected did not match, check its "tool" pattern (exact or a
+case-sensitive glob) and each of its "when" conditions against the call's arguments. For
+path_under, the path is resolved first: "/workspace/../etc/passwd" is "/etc/passwd".
+"""
