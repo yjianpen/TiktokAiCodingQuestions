@@ -2,6 +2,7 @@ package validator
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"ordercheck/internal/money"
@@ -92,5 +93,20 @@ func TestUnregisterRemovesRule(t *testing.T) {
 	must(t, err)
 	if _, ok := rep.Result("prohibited"); ok {
 		t.Fatal("prohibited still ran after Unregister")
+	}
+}
+
+func TestUnregisterReconnects(t *testing.T) {
+	v := standard(t)
+	must(t, v.Unregister("prohibited"))
+	if ids, got := fmt.Sprint(v.RuleIDs()), fmt.Sprint(v.Prereqs("price")); ids != "[address price quantity]" || got != "[quantity]" {
+		t.Fatalf("rules = %s, price prereqs = %s; want [address price quantity], [quantity]", ids, got)
+	}
+	rep, err := v.Validate(context.Background(), usOrder()) // no items: quantity fails
+	must(t, err)
+	for id, want := range map[string]rules.Status{"quantity": rules.Fail, "address": rules.Skipped, "price": rules.Skipped} {
+		if got := status(t, rep, id); got != want {
+			t.Errorf("%s = %s, want %s", id, got, want)
+		}
 	}
 }
