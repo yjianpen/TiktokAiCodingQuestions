@@ -203,3 +203,23 @@ How each PR's choices were made, and what they cost. Newest last.
   at 2 functions (`ToUSDCents` and its test). Its comment gives the new units.
 - **The CLI now reports `6 orders, 4 invalid`:** `JP-2001` is valid. `VN-3001` is still
   invalid for a lithium battery, and its price would now pass at $2,600.00.
+
+## PR 46: Task 6, the `NewAccountLimitRule` type
+
+- **The boundaries follow the wording.** "Younger than 30 days" means an account exactly 30
+  days old is no longer limited (`AccountAgeDays >= 30` passes), and "over $500" means a
+  subtotal of exactly $500.00 is allowed (`total > MaxOrderUSD` fails). The test has a case
+  on each side of both.
+- **The limit applies to the subtotal,** quantity times unit price, converted with PR 45's
+  integer `ToUSDCents`, so ¥74,628 ($500.01) fails and ¥74,626 ($499.99) passes. Taxes
+  and shipping aren't in the order model.
+- **The account age is checked first.** An established account passes without converting
+  anything, so the rule adds no new way for an old customer's order to fail. A new account
+  with an unknown currency gets ERROR, not PASS, like `PriceRangeRule`. In practice it's
+  SKIPPED before that, since the rule will depend on `price`, which reports that ERROR.
+- **Both limits are fields, not constants** (`MinAccountAgeDays`, `MaxOrderUSD` in
+  cents), so `rules.json` sets them as it does for the other rules. A zero `MaxOrderUSD`
+  means "new accounts can't order anything", not "no limit". The factory in the next PR
+  should reject a missing value instead of reading it as 0.
+- **The rule isn't wired in yet.** The factory case and the `rules.json` entry come in
+  the next PR, which keeps each PR at 2 functions (`Check` and its test here).
