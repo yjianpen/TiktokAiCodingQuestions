@@ -107,3 +107,19 @@ How each PR's choices were made, and what they cost. Newest last.
   are checked, even briefly. The cost: checkout waits for the batch, which is O(V+E).
 - **`Register` stays separate.** It could become `RegisterAll(r)`, but that would change a third
   function in this PR. The two share their error messages.
+
+## PR 41: Task 3, `config.Load` uses `RegisterAll`
+
+- **The whole file goes through one `RegisterAll`.** A rules file can list rules in any order,
+  and a cycle in it is caught and named before the validator exists, so a bad file can't
+  reach checkout. Registering one at a time would reject a valid file just for its order.
+- **Build every rule first, then register.** A typo in a rule's type is reported before any
+  graph check runs. The cost: one problem per run; a file with several is fixed in rounds.
+- **Every error starts with the file's path, including build errors.** An operator sees which
+  file to fix. The errors are wrapped with `%w`, so `errors.Is` and `errors.As` still work.
+  The cost: longer messages, and the build error's text changed.
+- **The test writes temporary files instead of adding to `testdata/`.** Each case's JSON sits
+  next to what it expects. The cost: JSON inside Go strings. One check still loads the real
+  `testdata/rules.json`.
+- **No reloading a live validator.** `Load` builds a new one. Swapping the rules of a running
+  validator would need a replace-all method; nothing asks for it yet.

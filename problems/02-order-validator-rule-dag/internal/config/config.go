@@ -16,7 +16,9 @@ type File struct {
 	Rules   []rules.Spec `json:"rules"`
 }
 
-// Load reads a rules file and registers every rule, in file order.
+// Load reads a rules file and registers all its rules at once, so they may be listed in any
+// order. A bad rule, a missing prerequisite or a cycle fails the whole file, with an
+// error that starts with the file's path.
 func Load(path string) (*validator.Validator, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -29,15 +31,17 @@ func Load(path string) (*validator.Validator, error) {
 	if f.Version != 1 {
 		return nil, fmt.Errorf("%s: unsupported config version %d", path, f.Version)
 	}
-	v := validator.New()
+	batch := make([]rules.Rule, 0, len(f.Rules))
 	for _, spec := range f.Rules {
 		r, err := rules.Build(spec)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		if err := v.Register(r); err != nil {
-			return nil, err
-		}
+		batch = append(batch, r)
+	}
+	v := validator.New()
+	if err := v.RegisterAll(batch...); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return v, nil
 }
