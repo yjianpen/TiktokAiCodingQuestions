@@ -37,3 +37,22 @@
   splitter's bad shares remain, which shows the rest come from concurrency.
 - **Exempt from the PR size limits, once,** at the user's request: this is the question, not
   the answer. The fixes will go on a `solution-05` branch, within the limits.
+
+## PR 49: Problem 0 notes, and the notes test reads Java
+
+- **The notes describe the code as it is on `main`, bugs included,** since that's what
+  Problem 0 asks about. Later fix PRs add their own sections to `NOTES.md` instead of
+  rewriting these.
+- **Shared state is a table: written by, read by, protected or not.** That's the map
+  Problems 1, 2 and 5 work from, and it shows `refunded` is neither locked nor
+  `volatile`.
+- **The existing notes test gains Java instead of getting a new test,** so one function
+  changes and problem 02 keeps the same checks. Java methods are found with a regex for
+  4-space-indented class members ending in `{`. That's enough for one-class-per-file code
+  like `hongbao`, but it isn't a Java parser. The cost: a nested type's methods are filed
+  under the outer class.
+- **Section numbers must run 1, 2, 3, ... instead of exactly 1–5,** because problem 05's
+  orientation has 4 questions and problem 02's has 5. Fix PRs can add sections headed
+  `## Problem N:` without breaking the check.
+- **JDK classes are named without `()`** (`ThreadPoolExecutor`, `FutureTask`), so the
+  test doesn't look for them in `src/`.
