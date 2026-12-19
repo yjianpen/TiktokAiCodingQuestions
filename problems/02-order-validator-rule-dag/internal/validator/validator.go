@@ -36,13 +36,20 @@ func New() *Validator {
 	}
 }
 
-// Register adds a rule and its dependency edges.
+// Register adds a rule and its dependency edges. Every prerequisite must already be
+// registered, so a rule can never run as if a missing prerequisite had passed, and no
+// cycle can form. On an error the validator is unchanged.
 func (v *Validator) Register(r rules.Rule) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	id := r.ID()
 	if _, exists := v.rules[id]; exists {
 		return fmt.Errorf("rule %s already registered", id)
+	}
+	for _, p := range r.Prereqs() {
+		if _, ok := v.rules[p]; !ok {
+			return fmt.Errorf("rule %s: prerequisite %q is not registered", id, p)
+		}
 	}
 	v.rules[id] = r
 	v.dag.AddNode(id)

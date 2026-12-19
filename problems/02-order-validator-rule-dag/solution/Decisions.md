@@ -53,3 +53,23 @@ How each PR's choices were made, and what they cost. Newest last.
 - **The test checks behaviour, not just edges.** An order with no items must still skip `price`
   (it passed after a plain delete), and the deleted rule must leave both the rule list and the
   graph.
+
+## PR 38: Task 3, `Register` rejects unregistered prerequisites
+
+- **Reject, rather than allow with defined behaviour.** The other option was to treat a missing
+  prerequisite as "not passed", so its dependents are SKIPPED until it is registered. That
+  fails closed, but on every order and only at checkout time. Rejecting fails once, at
+  registration, with a message, and Task 1 showed what silence costs. The cost: rules must be
+  registered prerequisites first. `rules.json` already is; the batch method planned next
+  accepts any order.
+- **Check before changing anything.** Nothing is added until every prerequisite is found, so an
+  error leaves the validator as it was, with no rollback code.
+- **A rule that depends on itself is just a missing prerequisite.** It isn't registered yet, so
+  no special case is needed. The cost: the message says "not registered", not "cycle".
+- **No cycle can form through `Register` now.** A new rule depends only on existing rules, and
+  nothing depends on it yet, so no explicit cycle check is needed here. Cycles become possible
+  again only when several rules arrive at once, which the planned `RegisterAll` checks.
+- **Only the first missing prerequisite is reported.** Simpler, and the fix is the same. The cost:
+  a rule with two missing prerequisites takes two rounds.
+- **`Validate`'s branch for graph nodes with no rule stays.** It can't be reached now, but removing
+  it would touch a third function in this PR.

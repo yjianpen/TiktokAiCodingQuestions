@@ -110,3 +110,28 @@ func TestUnregisterReconnects(t *testing.T) {
 		}
 	}
 }
+
+func TestRegisterRejectsUnregisteredPrereq(t *testing.T) {
+	cases := []struct {
+		id, want string
+		prereqs  []string
+	}{
+		{"fraud", `rule fraud: prerequisite "ledger" is not registered`, []string{"ledger"}},
+		{"loop", `rule loop: prerequisite "loop" is not registered`, []string{"loop"}},
+		{"late", `rule late: prerequisite "ghost" is not registered`, []string{"quantity", "ghost"}},
+		{"quantity", "rule quantity already registered", []string{"ghost"}},
+	}
+	for _, c := range cases {
+		v := standard(t)
+		err := v.Register(&rules.QuantityRule{Base: rules.Base{RuleID: c.id, DependsOn: c.prereqs}})
+		if err == nil || err.Error() != c.want {
+			t.Errorf("%s: err = %v, want %q", c.id, err, c.want)
+		}
+		if ids := fmt.Sprint(v.RuleIDs()); ids != "[address price prohibited quantity]" || v.dag.Len() != 4 {
+			t.Errorf("%s: rules = %s, %d graph nodes; want the 4 standard rules unchanged", c.id, ids, v.dag.Len())
+		}
+		if rep, err := v.Validate(context.Background(), usOrder(item("A", "toys", 1500))); err != nil || !rep.Valid {
+			t.Errorf("%s: a valid order after the rejected rule: %v\n%s", c.id, err, rep)
+		}
+	}
+}
