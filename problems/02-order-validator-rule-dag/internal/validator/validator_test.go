@@ -135,3 +135,46 @@ func TestRegisterRejectsUnregisteredPrereq(t *testing.T) {
 		}
 	}
 }
+
+func TestRegisterAll(t *testing.T) {
+	const standardIDs = "[address price prohibited quantity]"
+	cases := []struct {
+		name    string
+		batch   [][]string // each rule: its id, then its prerequisites
+		wantErr string     // "<nil>" for success
+		wantIDs string
+	}{
+		{"any order: a prerequisite later in the batch", [][]string{{"limit", "fraud"}, {"fraud", "price"}}, "<nil>",
+			"[address fraud limit price prohibited quantity]"},
+		{"two rules depend on each other", [][]string{{"b", "a"}, {"a", "b"}}, "rules form a cycle: a -> b -> a", standardIDs},
+		{"a cycle hanging off a registered rule", [][]string{{"x", "price", "z"}, {"y", "x"}, {"z", "y"}},
+			"rules form a cycle: x -> y -> z -> x", standardIDs},
+		{"a rule depends on itself", [][]string{{"s", "s"}}, "rules form a cycle: s -> s", standardIDs},
+		{"a prerequisite in neither", [][]string{{"a"}, {"b", "ghost"}}, `rule b: prerequisite "ghost" is not registered`, standardIDs},
+		{"already registered", [][]string{{"a"}, {"price"}}, "rule price already registered", standardIDs},
+		{"twice in the batch", [][]string{{"a"}, {"a"}}, "rule a appears twice in the batch", standardIDs},
+		{"an empty batch", nil, "<nil>", standardIDs},
+	}
+	for _, c := range cases {
+		v := standard(t)
+		var batch []rules.Rule
+		for _, r := range c.batch {
+			batch = append(batch, &rules.QuantityRule{Base: rules.Base{RuleID: r[0], DependsOn: r[1:]}})
+		}
+		err := v.RegisterAll(batch...)
+		if got := fmt.Sprint(err); got != c.wantErr {
+			t.Errorf("%s: err = %s, want %s", c.name, got, c.wantErr)
+		}
+		for _, r := range c.batch {
+			if got := fmt.Sprint(v.Prereqs(r[0])); err == nil && got != fmt.Sprint(r[1:]) {
+				t.Errorf("%s: %s prereqs = %s, want %v", c.name, r[0], got, r[1:])
+			}
+		}
+		if ids := fmt.Sprint(v.RuleIDs()); ids != c.wantIDs || v.dag.Len() != len(v.RuleIDs()) {
+			t.Errorf("%s: rules = %s with %d graph nodes, want %s", c.name, ids, v.dag.Len(), c.wantIDs)
+		}
+		if rep, err := v.Validate(context.Background(), usOrder(item("A", "toys", 1500))); err != nil || !rep.Valid {
+			t.Errorf("%s: a valid order afterwards: %v\n%s", c.name, err, rep)
+		}
+	}
+}

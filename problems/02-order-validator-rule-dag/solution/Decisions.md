@@ -88,3 +88,22 @@ How each PR's choices were made, and what they cost. Newest last.
   whatever order map iteration takes. The cost: a rotation step after the walk.
 - **Only prerequisites that were left out are followed.** A prerequisite that `TopoLevels` did
   place can't be on a cycle; following one would stop the walk at a node with no way back.
+
+## PR 40: Task 3, `Validator.RegisterAll`
+
+- **A batch method, so a rule set can arrive in any order.** One rule at a time, a
+  prerequisite must already exist, so a config file has to list rules prerequisites first and
+  a cycle can't even be expressed. A batch can contain one, and this is where Task 3's "reject
+  cycles" actually applies.
+- **All or nothing.** A half-registered rule set could run some rules without the ones meant to
+  guard them. The cheap checks (duplicates, missing prerequisites) run before anything
+  changes. The cycle check needs the edges in the graph, so they are added and, on a cycle,
+  removed again.
+- **Undo by removing the batch's nodes, not by copying the graph.** Every new edge ends at a new
+  rule, so removing the new nodes restores the old graph exactly. A copy would cost O(V+E) on
+  every call and a clone method. The cost: this relies on that invariant, which the test
+  checks by comparing the graph's size with the rule list.
+- **The whole call holds the write lock.** `Validate` never sees the batch's edges before they
+  are checked, even briefly. The cost: checkout waits for the batch, which is O(V+E).
+- **`Register` stays separate.** It could become `RegisterAll(r)`, but that would change a third
+  function in this PR. The two share their error messages.
