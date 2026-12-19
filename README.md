@@ -11,6 +11,8 @@ visible tests while you work and hidden tests at the end.
 | ID | Title | Kind | Time | Stages |
 |----|-------|------|------|--------|
 | 01 | Agent security policy rule engine | build | 60 min | 3 |
+| 02 | Order validator with dependent rules (DAG) | debug | 60 min | 7 |
+| 04 | Log filtering by level | debug | 45 min | 4 |
 
 ## Interview questions 02–05
 
@@ -30,7 +32,7 @@ These come from the TikTok / ByteDance AI coding interview compilation dated 202
 | 02 | `ordercheck`: concurrent order validator | Go 1.22+ | ~900 lines | `go test ./...` |
 | 04 | `seclog`: multithreaded security logging pipeline | Java 17+ | ~800 lines | `./build.sh test` |
 
-Both use only the standard library and run offline. They aren't wired into `practice.py` yet: time yourself with the budgets in `TASKS.md`.
+Both use only the standard library and run offline. `python practice.py start 02` (or `04`) copies the codebase into `workspace/` and starts the clock. Then follow its `TASKS.md`, and run its own test command in the workspace.
 
 ## Setup
 
