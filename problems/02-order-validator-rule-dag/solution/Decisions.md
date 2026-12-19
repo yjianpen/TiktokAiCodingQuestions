@@ -177,3 +177,29 @@ How each PR's choices were made, and what they cost. Newest last.
 - **4 functions** (`run`, its goroutine closure, the deferred `recover` closure moved into
   that goroutine, and the test), one more than planned, with the user's permission: `recover`
   only works from a deferred function.
+
+## PR 45: Task 5, currency conversion in integers, with each currency's decimal places
+
+- **The root cause:** `ToUSDCents` divided every amount by 100, so it assumed every currency
+  has 2 decimal places. JPY and VND have none, so ¥9,800 was read as ¥98.00, or $0.66, and
+  `JP-2001` failed the $1.00 minimum. A VND price came out 100 times too small the same way.
+- **No float64.** The user ruled it out for money: "float64 is dangerous in monetization".
+  Each rate is now an integer: billionths of a US dollar per minor unit. The conversion is one
+  multiply and one rounded divide. The other option, a float rate plus a decimal-places
+  table, was the smaller diff, but its rounding happens out of sight inside the float maths.
+- **Decimal places are folded into the rate,** so there's no separate table to keep in step:
+  a currency is either in `usdPerUnit` with both facts or not supported at all. The cost: a
+  rate's comment has to say which unit it's per, and the fx-sync job must write these units.
+- **Billionths, not millionths:** IDR's rate per sen is $0.00000063, which is 630 billionths
+  but not a whole number of millionths. Billionths still leave room for amounts up to about
+  £7 billion per conversion.
+- **IDR keeps 2 decimals,** as ISO 4217 says, although rupiah prices are whole in practice.
+  The test data has no IDR order. If checkout sends whole rupiah, change its rate to 63,000.
+- **Rounding is half away from zero,** as `math.Round` did, so results only change where the
+  old code was wrong.
+- **Overflow is an error,** not a wrong number. `PriceRangeRule` already turns a conversion
+  error into ERROR.
+- **The map keeps its name, `usdPerUnit`,** so `Supported()` is unchanged and the PR stays
+  at 2 functions (`ToUSDCents` and its test). Its comment gives the new units.
+- **The CLI now reports `6 orders, 4 invalid`:** `JP-2001` is valid. `VN-3001` is still
+  invalid for a lithium battery, and its price would now pass at $2,600.00.
