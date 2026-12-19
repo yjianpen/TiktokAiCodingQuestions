@@ -78,3 +78,36 @@ func TestRemoveNodeReconnect(t *testing.T) {
 		}
 	}
 }
+
+func TestFindCycle(t *testing.T) {
+	cases := []struct {
+		name  string
+		edges [][2]string // prereq, dependent
+		want  []string
+	}{
+		{"no cycle", [][2]string{{"a", "b"}, {"b", "c"}, {"a", "c"}}, nil},
+		{"two rules depend on each other", [][2]string{{"b", "a"}, {"a", "b"}}, []string{"a", "b", "a"}},
+		{"a rule depends on itself", [][2]string{{"a", "a"}}, []string{"a", "a"}},
+		{"a prerequisite outside the cycle sorts first", [][2]string{{"a", "b"}, {"b", "c"}, {"c", "b"}}, []string{"b", "c", "b"}},
+		{"a cycle with nodes before and after it", [][2]string{{"x", "c"}, {"c", "a"}, {"a", "b"}, {"b", "c"}, {"b", "y"}},
+			[]string{"a", "b", "c", "a"}},
+		{"two cycles: the one with the first node", [][2]string{{"d", "c"}, {"c", "d"}, {"b", "a"}, {"a", "b"}}, []string{"a", "b", "a"}},
+		{"a longer cycle not starting at the walk's start", [][2]string{{"z", "m"}, {"m", "q"}, {"q", "z"}, {"q", "a"}},
+			[]string{"m", "q", "z", "m"}},
+	}
+	for _, c := range cases {
+		g := New()
+		for _, e := range c.edges {
+			g.AddEdge(e[0], e[1])
+		}
+		got := g.FindCycle()
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: FindCycle() = %v, want %v", c.name, got, c.want)
+		}
+		for i := 1; i < len(got); i++ {
+			if !g.out[got[i-1]][got[i]] {
+				t.Errorf("%s: %s -> %s is not an edge", c.name, got[i-1], got[i])
+			}
+		}
+	}
+}
