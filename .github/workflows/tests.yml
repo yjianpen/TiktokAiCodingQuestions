@@ -1,6 +1,8 @@
-# Runs on every push and pull request. Two promises are checked for every problem:
-# the reference solution passes all its tests, visible and hidden, and the starter
-# does not (otherwise there would be nothing to practise).
+# Runs on every push and pull request. Two promises are checked for every problem with
+# a starter/: the reference solution passes all its tests, visible and hidden, and the
+# starter does not (otherwise there would be nothing to practise). The practice codebases
+# (Go with go.mod, Java with build.sh) must pass their own test suites, as they do at the
+# start; their planted bugs are found by running them, not by these tests.
 name: tests
 
 on:
@@ -29,7 +31,8 @@ jobs:
         run: python -m pytest -q
       - name: Starter fails each problem's tests
         run: |
-          for problem in problems/*/; do
+          for starter in problems/*/starter/; do
+            problem=$(dirname "$starter")
             if TARGET=starter python -m pytest -q "$problem" > /dev/null; then
               echo "::error::the starter of $problem passes all its tests"
               exit 1
@@ -37,3 +40,26 @@ jobs:
           done
       - name: Practice CLI lists the problems
         run: python practice.py list
+
+  codebases:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"  # the oldest the Go codebases support (go.mod)
+          cache: false  # standard library only: no go.sum, nothing to cache
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"  # the oldest the Java codebases support
+      - name: Go codebases vet and pass their tests
+        run: |
+          for module in problems/*/go.mod; do
+            (cd "$(dirname "$module")" && go vet ./... && go test ./...)
+          done
+      - name: Java codebases pass their tests
+        run: |
+          for build in problems/*/build.sh; do
+            (cd "$(dirname "$build")" && ./build.sh test)
+          done
