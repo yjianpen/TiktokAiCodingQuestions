@@ -32,7 +32,7 @@ These come from the TikTok / ByteDance AI coding interview compilation dated 202
 | 02 | `ordercheck`: concurrent order validator | Go 1.22+ | ~900 lines | `go test ./...` |
 | 04 | `seclog`: multithreaded security logging pipeline | Java 17+ | ~800 lines | `./build.sh test` |
 
-Both use only the standard library and run offline. `python practice.py start 02` (or `04`) copies the codebase into `workspace/` and starts the clock. Then follow its `TASKS.md`, and run its own test command in the workspace.
+Both use only the standard library and run offline. `python practice.py start 02` (or `04`) copies the codebase into `workspace/` and starts the clock. Then follow its `TASKS.md`; `python practice.py test 02` runs the codebase's own tests (`go test ./...` or `./build.sh test`) in your workspace.
 
 ## Setup
 
