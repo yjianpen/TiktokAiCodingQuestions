@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"ordercheck/internal/money"
@@ -42,6 +43,15 @@ func Build(s Spec) (Rule, error) {
 			ships[strings.ToUpper(c)] = true
 		}
 		return &AddressRule{Base: base, ShipsTo: ships, NoPOBoxCategory: toSet(p.strings("no_po_box_categories"))}, nil
+	case "new_account_limit":
+		// JSON numbers arrive as float64. Both must be present, whole and non-negative, so a
+		// typo can't silently become a limit of 0 or a fraction of a cent.
+		days, okDays := s.Params["min_account_age_days"].(float64)
+		cents, okCents := s.Params["max_order_usd_cents"].(float64)
+		if !okDays || !okCents || days != math.Trunc(days) || cents != math.Trunc(cents) || days < 0 || cents < 0 {
+			return nil, fmt.Errorf("rule %s: new_account_limit needs whole, non-negative min_account_age_days and max_order_usd_cents", s.ID)
+		}
+		return &NewAccountLimitRule{Base: base, MinAccountAgeDays: int(days), MaxOrderUSD: money.Money(cents)}, nil
 	case "quantity":
 		return &QuantityRule{Base: base, MaxLines: int(p.num("max_lines")), MaxPerSKU: int(p.num("max_per_sku"))}, nil
 	default:

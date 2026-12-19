@@ -27,6 +27,12 @@
       "type": "price_range",
       "depends_on": ["prohibited"],
       "params": {"min_item_usd_cents": 100, "max_item_usd_cents": 500000, "max_order_usd_cents": 2000000}
+    },
+    {
+      "id": "new_account_limit",
+      "type": "new_account_limit",
+      "depends_on": ["price"],
+      "params": {"min_account_age_days": 30, "max_order_usd_cents": 50000}
     }
   ]
 }

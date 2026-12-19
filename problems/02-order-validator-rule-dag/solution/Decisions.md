@@ -223,3 +223,28 @@ How each PR's choices were made, and what they cost. Newest last.
   should reject a missing value instead of reading it as 0.
 - **The rule isn't wired in yet.** The factory case and the `rules.json` entry come in
   the next PR, which keeps each PR at 2 functions (`Check` and its test here).
+
+## PR 47: Task 6, `new_account_limit` in the factory and `rules.json`
+
+- **`rules.json` gets `new_account_limit`, depending on `price`,** as the task asks, with
+  `min_account_age_days: 30` and `max_order_usd_cents: 50000`. Depending on `price` means
+  an order with an unknown currency or an out-of-range price is SKIPPED here instead of
+  reported twice.
+- **The factory rejects bad values instead of reading them as 0.** Both parameters must be
+  present, whole numbers and non-negative. The other rule types default a missing number to
+  0. For this rule, 0 would block every new account, so a typo should stop the config from
+  loading instead. The error names the rule.
+- **float64 appears only as the JSON number.** `encoding/json` decodes numbers into `any` as
+  float64, as for the other rules. The factory checks each one is whole before it becomes an
+  `int` or `money.Money`, so no fraction of a cent gets in. Decoding with `json.Number`
+  would avoid float64 entirely, but would change every rule's parameters, so it's left for
+  a later PR.
+- **The test builds the real `testdata/rules.json` entry** as well as hand-written specs, so
+  it catches a wrong prerequisite or a limit written in dollars instead of cents.
+  `config.TestLoad` already loads the whole file, which fails without the factory case.
+- **The CLI output gains a `new_account_limit` line per order** and still ends with
+  `6 orders, 4 invalid`: no test order is both under 30 days old and over $500. The ID is
+  wider than the CLI's 12-character column, so its line is misaligned. That's cosmetic, and
+  fixing it would mean changing a third function.
+- **2 functions:** `Build` (one new case) and its test. The test writes its maps out in
+  full instead of using a helper closure, which would have been a third.
