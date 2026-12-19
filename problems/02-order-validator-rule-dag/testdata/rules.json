@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "rules": [
+    {"id": "quantity", "type": "quantity", "params": {"max_lines": 20, "max_per_sku": 10}},
+    {
+      "id": "address",
+      "type": "address",
+      "depends_on": ["quantity"],
+      "params": {
+        "ships_to": ["US", "GB", "DE", "JP", "ID", "VN"],
+        "no_po_box_categories": ["lithium_battery", "hazmat"]
+      }
+    },
+    {
+      "id": "prohibited",
+      "type": "prohibited_items",
+      "depends_on": ["quantity"],
+      "params": {
+        "categories": ["weapons", "fireworks", "live_animals"],
+        "skus": ["SKU-RECALL-0091"],
+        "title_keywords": ["counterfeit", "replica"],
+        "by_country": {"VN": ["lithium_battery"], "ID": ["alcohol"]}
+      }
+    },
+    {
+      "id": "price",
+      "type": "price_range",
+      "depends_on": ["prohibited"],
+      "params": {"min_item_usd_cents": 100, "max_item_usd_cents": 500000, "max_order_usd_cents": 2000000}
+    }
+  ]
+}

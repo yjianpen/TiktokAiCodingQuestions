@@ -1,0 +1,152 @@
+// Package validator runs registered rules against an order in dependency order.
+package validator
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"ordercheck/internal/graph"
+	"ordercheck/internal/order"
+	"ordercheck/internal/rules"
+)
+
+// DefaultRuleTimeout bounds how long a single rule may run.
+const DefaultRuleTimeout = 200 * time.Millisecond
+
+// Validator is safe for concurrent use: checkout calls Validate from many
+// goroutines while the rules admin endpoint calls Register/Unregister.
+type Validator struct {
+	mu          sync.RWMutex
+	dag         *graph.DAG
+	rules       map[string]rules.Rule
+	RuleTimeout time.Duration
+	Stats       *Stats
+}
+
+// New returns an empty validator.
+func New() *Validator {
+	return &Validator{
+		dag:         graph.New(),
+		rules:       map[string]rules.Rule{},
+		RuleTimeout: DefaultRuleTimeout,
+		Stats:       &Stats{},
+	}
+}
+
+// Register adds a rule and its dependency edges.
+func (v *Validator) Register(r rules.Rule) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	id := r.ID()
+	if _, exists := v.rules[id]; exists {
+		return fmt.Errorf("rule %s already registered", id)
+	}
+	v.rules[id] = r
+	v.dag.AddNode(id)
+	for _, p := range r.Prereqs() {
+		v.dag.AddEdge(p, id)
+	}
+	return nil
+}
+
+// Unregister removes a rule.
+func (v *Validator) Unregister(id string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if _, ok := v.rules[id]; !ok {
+		return fmt.Errorf("rule %s is not registered", id)
+	}
+	delete(v.rules, id)
+	v.dag.RemoveNode(id)
+	return nil
+}
+
+// RuleIDs lists registered rules, sorted.
+func (v *Validator) RuleIDs() []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	ids := make([]string, 0, len(v.rules))
+	for id := range v.rules {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// Prereqs returns the current prerequisites of a rule as the graph sees them.
+func (v *Validator) Prereqs(id string) []string {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	return v.dag.Prereqs(id)
+}
+
+// Validate checks one order. Rules in the same dependency level run in parallel.
+func (v *Validator) Validate(ctx context.Context, o *order.Order) (*Report, error) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	start := time.Now()
+
+	levels, err := v.dag.TopoLevels()
+	if err != nil {
+		v.Stats.recordError()
+		return nil, fmt.Errorf("validator misconfigured: %w", err)
+	}
+
+	results := make(map[string]rules.Result, len(v.rules))
+	for _, level := range levels {
+		var wg sync.WaitGroup
+		for _, id := range level {
+			rule, ok := v.rules[id]
+			if !ok {
+				// Node exists only because another rule named it as a prerequisite.
+				continue
+			}
+			if pre := blockingPrereq(v.dag.Prereqs(id), results); pre != "" {
+				results[id] = rules.Result{RuleID: id, Status: rules.Skipped, Messages: []string{"prerequisite " + pre + " did not pass"}}
+				continue
+			}
+			wg.Add(1)
+			go func(r rules.Rule) {
+				defer wg.Done()
+				results[r.ID()] = v.run(ctx, r, o)
+			}(rule)
+		}
+		wg.Wait()
+	}
+
+	rep := newReport(o.ID, results)
+	v.Stats.record(rep, time.Since(start))
+	return rep, nil
+}
+
+// blockingPrereq returns the first prerequisite whose result is not a pass.
+func blockingPrereq(prereqs []string, results map[string]rules.Result) string {
+	for _, p := range prereqs {
+		if res, ok := results[p]; ok && res.Status != rules.Pass {
+			return p
+		}
+	}
+	return ""
+}
+
+// run executes one rule with a timeout and turns panics into ERROR results.
+func (v *Validator) run(ctx context.Context, r rules.Rule, o *order.Order) (res rules.Result) {
+	ctx, cancel := context.WithTimeout(ctx, v.RuleTimeout)
+	defer cancel()
+	defer func() {
+		if p := recover(); p != nil {
+			res = rules.Result{RuleID: r.ID(), Status: rules.Error, Messages: []string{fmt.Sprint("panic: ", p)}}
+		}
+	}()
+	done := make(chan rules.Result, 1)
+	go func() { done <- r.Check(ctx, o) }()
+	select {
+	case res = <-done:
+		return res
+	case <-ctx.Done():
+		return rules.Result{RuleID: r.ID(), Status: rules.Error, Messages: []string{"timed out"}}
+	}
+}

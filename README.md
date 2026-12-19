@@ -12,6 +12,26 @@ visible tests while you work and hidden tests at the end.
 |----|-------|------|------|--------|
 | 01 | Agent security policy rule engine | build | 60 min | 3 |
 
+## Interview questions 02–05
+
+These come from the TikTok / ByteDance AI coding interview compilation dated 2026-12-18. They're ranked by preparation priority for **Software Engineer – AI Agent Infra, ByteDance Security organization, Round 1 (AI-assisted coding)**. Problem 01 above is the compilation's recommended practice problem. Each folder's `README.md` has the question, its follow-ups, what the report left unspecified, its source and references. No solutions are included.
+
+| # | Question | JD responsibilities it covers | Evidence |
+|---|---|---|---|
+| 02 | [Order validator with dependent rules (DAG)](problems/02-order-validator-rule-dag/) | Workflow orchestration (a rule DAG); same structure as 01 | Real TikTok problem, second-hand retelling |
+| 03 | [How you work with AI coding tools](problems/03-ai-coding-workflow-deep-dive/) | Skills and plugins, cost governance (tokens), evaluation | Confirmed ByteDance, second-hand |
+| 04 | [Log filtering by level in an existing codebase](problems/04-log-filtering-by-level/) | Auditing, observability, investigation and triage | First-hand report, company unconfirmed |
+| 05 | [Thread pools and concurrency: red envelopes](problems/05-concurrent-red-envelope-thread-pool/) | Backend services, runtime reliability | Confirmed ByteDance, second-hand; only the topic is known |
+
+02 and 04 come with an existing codebase that has planted bugs, plus a `TASKS.md` of timed tasks that starts with reading and summarizing the code. Their test suites pass at the start; the bugs show up when you run the programs or follow the tasks. 03 is a verbal discussion, and for 05 only the topic was reported, so both stay question-only.
+
+| # | Codebase | Language | Size | Run, from the problem's folder |
+|---|---|---|---|---|
+| 02 | `ordercheck`: concurrent order validator | Go 1.22+ | ~900 lines | `go test ./...` |
+| 04 | `seclog`: multithreaded security logging pipeline | Java 17+ | ~800 lines | `./build.sh test` |
+
+Both use only the standard library and run offline. They aren't wired into `practice.py` yet: time yourself with the budgets in `TASKS.md`.
+
 ## Setup
 
 You need Python 3.11 or newer.
